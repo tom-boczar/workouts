@@ -156,6 +156,14 @@
     return true;
   }
 
+  function equipText(ctx) {
+    var f = ctx.form;
+    if (f.loc === 'home') return 'exercise mat, bodyweight, one pair of 8 lb and one pair of 10 lb dumbbells. Nothing else';
+    if (f.loc === 'out') return 'bodyweight only on grass or concrete' + (f.comment ? ' (plus anything his comment mentions)' : '');
+    var base = 'dumbbells 5-80 lb, kettlebells 15 and 20 lb, 2 cable machines (handles, rope, ankle strap), barbells and plates, 2 hex bars, slam balls 5-20 lb, medicine balls 10-35 lb, mini bands, battle ropes, jump ropes, balance pads, treadmills, upright and recumbent bikes, air bikes, StairMasters, ellipticals';
+    return f.students ? base + '. Students present: NO benches, NO pull-up bars, NO boxes, NO floor work, nothing that travels or looks unusual' : base + ', adjustable and flat benches, racks with pull-up bars, plyo boxes, TRX straps, ab wheels';
+  }
+
   // ---------- prompt for Gemini ----------
   function buildPrompt(ctx) {
     var g = ctx.gates, f = ctx.form, data = ctx.data;
@@ -174,10 +182,13 @@
         (s.comment ? ' | pre-workout comment: "' + s.comment + '"' : '') + (s.feedback ? ' | feedback: "' + s.feedback + '"' : '');
     }).join('\n') || '- (no workouts logged in the last 14 days)';
 
+    var usage = {};
+    sessionsBetween(data, addDays(ctx.today, -21), ctx.today).forEach(function (se) { var seen = {}; setsFor(data, se.id).forEach(function (r) { if (!seen[r.exId]) { seen[r.exId] = 1; usage[r.exId] = (usage[r.exId] || 0) + 1; } }); });
     var cands = ctx.candidates.map(function (ex) {
       var last = ctx.last[ex.id], lt = '';
       if (last) lt = ' | last ' + last.date + ': ' + (last.load != null ? last.load + ' lb, ' : '') + (last.allDone ? 'all reps done' : 'missed reps') + (last.feel ? ', felt ' + last.feel : '');
-      var s = ctx.loads[ex.id];
+      var s = ctx.loads[ex.id], uses = usage[ex.id] || 0;
+      lt += uses ? ' | done ' + uses + 'x in last 21 days' : ' | not done in 21+ days';
       return ex.id + ' | ' + ex.name + ' | ' + ex.pat + ' | ' + ex.kind + (ex.unit && ex.unit !== 'bw' ? ' | load ' + ex.unit + (s != null ? ', suggested ' + s + ' lb' : ', you pick') : '') +
         ((ex.tags || []).length ? ' | ' + ex.tags.join(',') : '') + lt;
     }).join('\n');
@@ -189,12 +200,13 @@
     var rules = [
       'ATHLETE: male, 36-37, 5\'10", about 205 lb, recreational but competitive ice hockey. Goal: strong, athletic, agile, light on his feet, good conditioning; NOT bodybuilding. Big on leg work.',
       'Healthy working weights: goblet squat 40-45, DB bench 30-45 each, DB RDL 30-40 each, rows 30s, strict pull-ups 4-6. He is returning from a left adductor (groin) strain, grade 1-2: ramp up sensibly.',
-      'FORMAT: 2 or 3 stations when stations are the whole workout (1-2 stations when paired with a run or cardio piece). Each strength station has 2-4 exercises done back-to-back with minimal rest, then restBetweenRounds of 20-45 s (up to 60 s for heavy lifts). breakAfter (water break between stations) is about 60 s, about 90 s after a heavy lower-body station.',
+      'FORMAT: 2 or 3 stations when stations are the whole workout (1-2 stations when paired with a run or cardio piece). Each strength station has 2-4 exercises done back-to-back with NO rest between exercises and minimal rest between rounds: restBetweenRounds 0-20 s (just time to reset; a power station may use 30 s). The only real break is breakAfter, the water break between stations: 60 s.',
       'Within a station, use the SAME dumbbell weight (or pair) when possible so he does not need several dumbbells on the floor, unless the exercises use different equipment (dumbbell + cable, + pull-up bar, + bodyweight). If a partner exercise\'s suggested load is within 5 lb, use the same load.',
       'Effort 6-7/10, leave 1-2 reps in reserve, never to failure. Prescribed sets are the CEILING. Typical strength session 25-35 min; fit the time available.',
       'Do NOT repeat the exact same exercise done in the previous two calendar days (the allowed list already excludes them). Avoid duplication inside a workout.',
       'Progression: use the suggested load unless you have a clear reason; never more than +5 lb (dumbbells) or +10 lb (barbell) over the suggestion. Do not auto-increase because a week passed.',
-      'Main lifts stay the same through a 3-week block so weights can climb; accessories rotate for variety. This is block ' + ctx.block + ', week ' + ctx.blockWeek + ' of 3.',
+      'Main lifts stay the same through a 3-week block so weights can climb; accessories rotate for variety. This is block ' + ctx.block + ', week ' + ctx.blockWeek + ' of 3. At a new block, switch main lifts to a different variation of the same pattern.',
+      'VARIETY: he does not want workouts to feel repetitive. Outside the main lifts, prefer exercises marked "not done in 21+ days" or done least often; vary rep schemes, tempos (e.g. 3-second lowering, pauses) and station themes; and regularly bring in a new exercise (see NEW EXERCISES) so the program keeps evolving.',
       'LEG PRIORITY: if it has been 2+ days since a real leg day (2+ lower-body exercises), make this strength session a good leg day: at least two lower-body stations covering a squat pattern, a hinge, single-leg work, and hip/groin durability. Never a hard leg day the day before, day of, or day after hockey.',
       'Explosive, plyometric and lateral work: only exercises in the allowed list (it is already filtered by date and recovery stage). When allowed and it is a strength day, include ONE short power station of 2 exercises FIRST (5-8 min) at most 2x per week.',
       'Ate in the last hour: no running, jumping, burpees, hard core, upside-down moves or hard intervals.',
@@ -203,7 +215,9 @@
       'Cardio: distinguish easy aerobic (5-6/10, conversational), moderate steady, intervals, recovery. Most cardio should be easy. No demanding HIIT the day before/after hockey or hard leg days. No sprinting before the power start date.',
       'Weekly framework (flexible, never stack missed sessions): Mon strength, Tue hockey (when scheduled), Wed recovery, Thu easy run or cardio, Fri strength or easy run, Sat home workout, Sun rest. About 2 strength + 2 easy cardio sessions per week.',
       'No glute bridges, hip thrusts or floor thrusts. Pull-ups strict.',
-      'Read his pre-workout comment carefully and obey it (time limits, soreness, equipment he mentions, how he feels).'
+      'Read his pre-workout comment carefully and obey it (time limits, soreness, equipment he mentions, how he feels).',
+      'FILL THE TIME: the workout must take close to the minutes available. Rough timing: a set of reps about 45 s (75 s if per side), plus rest between rounds, plus about 60 s between stations. 20 min = 2 stations of 2-3 exercises; 30 min = 2-3 stations of 3 exercises; 45 min = 3 stations of 3-4 exercises (a power station counts as one), usually 3 rounds each. Do not hand him a 20-minute workout when he has 45.',
+      'Write "why" and every note speaking directly to him as "you" (never "he" or "his").'
     ].join('\n');
 
     var lines = [
@@ -229,7 +243,8 @@
       ' "stations":[{"name":"Push & pull","rounds":3,"restBetweenRounds":30,"breakAfter":60,"note":"one short line: how to run the station",',
       '   "exercises":[{"id":"db_bench","reps":"10","seconds":null,"minutes":null,"load":30,"target":null}]}],',
       ' "newExercise":null}',
-      'newExercise is normally null. Only if a specific exercise NOT in the list would clearly help his long-term progress with equipment he has, give {"name":"...","pattern":"squat|hinge|single_leg|calf|groin|push_h|push_v|pull_h|pull_v|core|rot_core|power|lateral|cardio|mobility","equipment":"db|kb|cable|barbell|bw|band|mb|machine|other","where":"S|ST|STH|SHO etc","why":"...","setup":["..."],"move":["...","...","..."],"watch":["...","..."],"cue":"..."} and do NOT use it in today\'s stations.'
+      'NEW EXERCISES: you MAY use up to 2 exercises that are NOT in the allowed list when they clearly help his goals (variety, hockey, weak links). For those, set "id": null and add a "new" object to that exercise: {"name":"Cossack squat","pattern":"squat|hinge|single_leg|calf|groin|push_h|push_v|pull_h|pull_v|core|rot_core|power|lateral|cardio|mobility","equipment":"db|kb|cable|barbell|bw|band|mb|slam|trx|box|other","kind":"reps|time","unit":"each|single|total|bw|stack","floor":false,"explosive":false,"lateral":false,"impact":false,"muscles":"...","setup":["..."],"move":["...","...","..."],"watch":["...","..."],"cue":"..."}. It must use ONLY equipment available today (below), obey every restriction above (students, ate, explosive/lateral allowed or not, no glute bridges or hip thrusts), and must not be a near-copy of an allowed exercise. Prefer the allowed list; new ones are the spice, not the meal.',
+      'Equipment today: ' + equipText(ctx) + '.'
     ];
     return lines.join('\n');
   }
@@ -254,14 +269,51 @@
     return o;
   }
 
+  // A new exercise Gemini invented for today: checked against your rules before it can appear.
+  var PATS = ['squat', 'hinge', 'single_leg', 'calf', 'groin', 'push_h', 'push_v', 'pull_h', 'pull_v', 'core', 'rot_core', 'power', 'lateral', 'cardio', 'mobility'];
+  function makeNewEx(n, ctx, count) {
+    var g = ctx.gates, f = ctx.form;
+    var name = String(n.name || '').trim().slice(0, 50);
+    if (!name) return { error: 'new exercise without a name' };
+    var existing = ctx.all.filter(function (x) { return x.name.toLowerCase() === name.toLowerCase(); })[0];
+    if (existing) return candOK(ctx, existing.id) ? { ex: existing } : { error: name + ' not allowed today' };
+    if (count >= 2) return { error: 'more than 2 new exercises' };
+    if (/bridge|thrust/i.test(name)) return { error: name + ' is on your no list' };
+    if (/landmine/i.test(name) || eq === 'landmine') return { error: name + ': no landmine at your school' };
+    var eq = String(n.equipment || 'bw').toLowerCase();
+    if (f.loc === 'home' && ['bw', 'db'].indexOf(eq) < 0) return { error: name + ' needs equipment you don\'t have at home' };
+    if (f.loc === 'out' && eq !== 'bw' && !f.comment) return { error: name + ' needs equipment (outside is bodyweight)' };
+    if (g.students && (n.floor || ['bench', 'box', 'trx', 'wheel', 'barbell', 'landmine'].indexOf(eq) >= 0 || /bench|pull-?up|chin-?up/i.test(name))) return { error: name + ' not OK with students present' };
+    if ((n.explosive || n.lateral) && !g.powerAllowed) return { error: name + ': explosive/lateral work not allowed today' };
+    if (g.ate && (n.impact || n.explosive)) return { error: name + ': not right after eating' };
+    var pat = PATS.indexOf(n.pattern) >= 0 ? n.pattern : 'core';
+    var kind = n.kind === 'time' ? 'time' : 'reps';
+    var unit = ['each', 'single', 'total', 'bw', 'stack'].indexOf(n.unit) >= 0 ? n.unit : (eq === 'db' ? 'each' : eq === 'cable' ? 'stack' : eq === 'barbell' ? 'total' : ['kb', 'mb', 'slam'].indexOf(eq) >= 0 ? 'single' : 'bw');
+    var L = f.loc === 'home' ? 'H' : f.loc === 'out' ? 'O' : (g.students ? 'ST' : 'S');
+    var tags = [];
+    if (['squat', 'hinge', 'single_leg'].indexOf(pat) >= 0) tags.push('legs');
+    if (n.floor) tags.push('floor'); if (n.explosive) tags.push('power'); if (n.lateral) tags.push('lateral'); if (n.impact) tags.push('impact');
+    function arr(a, k) { return (Array.isArray(a) ? a : []).map(function (x) { return String(x).slice(0, 200); }).filter(Boolean).slice(0, k); }
+    var ex = { id: 'g_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40), name: name, pat: pat, eq: eq, loc: L, tags: tags, kind: kind, unit: unit, start: null,
+      custom: true, auto: true, mus: String(n.muscles || '').slice(0, 80), setup: arr(n.setup, 3), move: arr(n.move, 4), watch: arr(n.watch, 3), cue: String(n.cue || '').slice(0, 120) };
+    if (n.explosive || n.lateral) ex.stage = 1;
+    return { ex: ex };
+  }
+
   function validate(raw, ctx) {
     var issues = [];
     if (!raw || !Array.isArray(raw.stations)) return null;
-    var used = {}, stations = [];
+    var used = {}, stations = [], newEx = [];
     raw.stations.slice(0, 3).forEach(function (st, i) {
       var items = [];
       (st.exercises || []).forEach(function (it) {
         var ex = byId(ctx, it && it.id);
+        if (!ex && it && it.new) {
+          var made = makeNewEx(it.new, ctx, newEx.length);
+          if (made.error) { issues.push(made.error); return; }
+          ex = made.ex;
+          if (byId(ctx, ex.id)) ex = byId(ctx, ex.id); else { newEx.push(ex); ctx.all.push(ex); ctx.candidates.push(ex); ctx.loads[ex.id] = null; ctx.last[ex.id] = lastExposure(ctx.data, ex.id); }
+        }
         if (!ex) { issues.push('unknown exercise ' + (it && it.id)); return; }
         if (!candOK(ctx, ex.id)) { issues.push(ex.name + ' not allowed today'); return; }
         if (used[ex.id]) { issues.push('duplicate ' + ex.name); return; }
@@ -277,19 +329,26 @@
       stations.push({
         name: String(st.name || 'Station ' + 'ABC'[i]).slice(0, 40),
         rounds: cardioOnly ? 1 : Math.max(1, Math.min(5, parseInt(st.rounds, 10) || 3)),
-        restBetweenRounds: Math.max(0, Math.min(180, parseInt(st.restBetweenRounds, 10) || 30)),
-        breakAfter: Math.max(30, Math.min(180, parseInt(st.breakAfter, 10) || 60)),
+        restBetweenRounds: Math.max(0, Math.min(/power/i.test(st.name || '') ? 30 : 20, parseInt(st.restBetweenRounds, 10) || 15)),
+        breakAfter: Math.max(45, Math.min(60, parseInt(st.breakAfter, 10) || 60)),
         note: String(st.note || '').slice(0, 160),
         items: items
       });
     });
     if (!stations.length) return null;
+    var vplan = { stations: stations };
+    var easyType = raw.type === 'recovery';
+    var before = Math.round(estMinutes(vplan));
+    fillTime(vplan, ctx, used, rng(ctx.today + 'fill'), ctx.form.time || 30, easyType);
+    stations = vplan.stations;
+    if (Math.round(estMinutes(vplan)) > before + 2) issues.push('lengthened to fit ' + (ctx.form.time || 30) + ' min');
     groupLoads(stations, ctx);
     var plan = {
       title: String(raw.title || 'Today\'s workout').slice(0, 40), type: raw.type || ctx.form.type,
       why: String(raw.why || '').slice(0, 300), effort: String(raw.effort || (ctx.gates.light ? '4-5/10' : '6-7/10')).slice(0, 12),
       minutes: parseInt(raw.minutes, 10) || ctx.form.time, stations: stations, issues: issues
     };
+    plan.newEx = newEx.filter(function (x) { return stations.some(function (st) { return st.items.some(function (i) { return i.id === x.id; }); }); });
     var ne = raw.newExercise;
     if (ne && ne.name && !ctx.all.some(function (x) { return x.name.toLowerCase() === String(ne.name).toLowerCase(); })) plan.newExercise = ne;
     return plan;
@@ -318,9 +377,9 @@
   var MAIN = {
     squat: ['goblet_squat', 'back_squat', 'bw_squat'], hinge: ['db_rdl', 'trap_deadlift', 'sl_rdl'],
     single_leg: ['split_squat', 'step_up', 'rfe_split_squat', 'reverse_lunge', 'bw_reverse_lunge'],
-    push_h: ['db_bench', 'incline_db_bench', 'cable_press', 'floor_press', 'pushup'], push_v: ['oh_press_1arm', 'oh_press', 'landmine_press'],
+    push_h: ['db_bench', 'incline_db_bench', 'cable_press', 'floor_press', 'pushup'], push_v: ['oh_press_1arm', 'oh_press'],
     pull_h: ['chest_supported_row', 'db_row', 'cable_row', 'trx_row'], pull_v: ['pullup', 'cable_pulldown'],
-    core: ['dead_bug', 'plank', 'side_plank', 'suitcase_march', 'ab_wheel', 'bird_dog', 'mountain_climber'], rot_core: ['pallof_press', 'cable_chop', 'landmine_rotation'],
+    core: ['dead_bug', 'plank', 'side_plank', 'suitcase_march', 'ab_wheel', 'bird_dog', 'mountain_climber'], rot_core: ['pallof_press', 'cable_chop'],
     groin: ['adductor_squeeze', 'copenhagen', 'side_lying_adduction'], calf: ['calf_raise'],
     recov_core: ['dead_bug', 'bird_dog', 'pallof_press', 'suitcase_march', 'side_plank'], recov_groin: ['adductor_squeeze', 'side_lying_adduction', 'hip_circles', 'high_knees'], mobility: ['hip_9090', 'worlds_greatest', 'open_book', 'hip_circles'],
     power1: ['box_step_off', 'mb_slam', 'pogo_hops', 'lateral_band_walk', 'side_shuffle', 'jump_rope'], power2: ['lateral_bound', 'box_jump', 'broad_jump', 'mb_rot_throw', 'kb_swing']
@@ -345,7 +404,8 @@
     if (extra) for (var k in extra) it[k] = extra[k];
     return normItem(ex, it, ctx);
   }
-  function station(name, rounds, rest, brk, note, items) { return { name: name, rounds: rounds, restBetweenRounds: rest, breakAfter: brk, note: note, items: items.filter(Boolean) }; }
+  // Minimal rest inside a station; the ~60 s water break between stations is the real rest.
+  function station(name, rounds, rest, brk, note, items) { return { name: name, rounds: rounds, restBetweenRounds: Math.min(rest, name === 'Power' ? 30 : 20), breakAfter: 60, note: note, items: items.filter(Boolean) }; }
 
   function decideType(ctx) {
     var g = ctx.gates, f = ctx.form;
@@ -385,7 +445,7 @@
     else ex = pickPartner(ctx, st.items[0], used, rand);
     if (!ex) return false;
     used[ex.id] = 1;
-    st.items.push(normItem(ex, { reps: ex.kind === 'reps' ? (ex.id === 'ab_wheel' ? '6' : (['core', 'mobility', 'groin', 'single_leg'].indexOf(ex.pat) >= 0 ? '8/side' : '10')) : null }, ctx));
+    st.items.push(normItem(ex, { reps: ex.kind === 'reps' ? (ex.id === 'ab_wheel' ? '6' : (['core', 'mobility', 'groin', 'single_leg'].indexOf(ex.pat) >= 0 ? '8/side' : ex.pat === 'rot_core' ? '10/side' : '10')) : null }, ctx));
     return true;
   }
   // Every station that is not just cardio gets 2-4 exercises.
@@ -401,7 +461,20 @@
       var c = plan.stations.filter(cardioOnly)[0];
       if (c && plan.stations.length === 1) { c.items[0].minutes = Math.min(60, c.items[0].minutes + 5); continue; }
       var strength = plan.stations.filter(function (s) { return !cardioOnly(s) && !s.fixed; });
-      for (var i = 0; i < strength.length && !grew; i++) if (strength[i].items.length < 3) grew = addOne(strength[i], ctx, used, rand, easy);
+      for (var i = 0; i < strength.length && !grew; i++) if (strength[i].items.length < (t >= 45 ? 4 : 3) && (strength[i].items.length < 3 || plan.stations.length >= 3)) grew = addOne(strength[i], ctx, used, rand, easy);
+      if (!grew && strength.length && plan.stations.length < 3) {
+        var core = easyPool(ctx, used).filter(function (x) { return x.pat === 'core' || x.pat === 'rot_core'; });
+        var c1 = core.length ? core[Math.floor(rand() * core.length)] : null;
+        var ns = { name: easy ? 'Core + mobility' : 'Accessory + core', rounds: easy ? 2 : 3, restBetweenRounds: 15, breakAfter: 60, note: '', items: [] };
+        if (c1) { used[c1.id] = 1; ns.items.push(normItem(c1, { reps: c1.kind === 'reps' ? (c1.id === 'ab_wheel' ? '6' : '10/side') : null }, ctx)); }
+        if (ns.items.length) { addOne(ns, ctx, used, rand, easy); addOne(ns, ctx, used, rand, easy); }
+        if (ns.items.length >= 2) {
+          plan.stations.push(ns);
+          if (estMinutes(plan) > t + 3) { ns.items = ns.items.slice(0, 2); ns.rounds = 2; }
+          if (estMinutes(plan) > t + 3) { plan.stations.pop(); ns.items.forEach(function (x) { delete used[x.id]; }); }
+          else grew = true;
+        }
+      }
       for (var j = 0; j < strength.length && !grew; j++) if (strength[j].rounds < (easy ? 3 : 4)) { strength[j].rounds++; grew = true; }
       if (!grew && c) { c.items[0].minutes = Math.min(60, c.items[0].minutes + 5); grew = true; }
       if (!grew) break;
@@ -423,7 +496,7 @@
       var nStations = t <= 20 ? 2 : 3;
       if (g.powerAllowed && t >= 30) {
         var p1 = take('power1'), p2 = g.stage >= 2 ? take('power2') : take('power1');
-        plan.stations.push(Object.assign(station('Power', 3, 45, 60, 'Fresh and fast. Full rest between rounds; quality over speed.', [p1 && item(ctx, p1, has(p1, 'impact') || p1.pat === 'power' ? '4' : '6'), p2 && item(ctx, p2, '4')]), { fixed: true }));
+        plan.stations.push(Object.assign(station('Power', 3, 45, 60, 'Fresh and fast; quality over speed. 30 s between rounds so every rep is explosive.', [p1 && item(ctx, p1, has(p1, 'impact') || p1.pat === 'power' ? '4' : '6'), p2 && item(ctx, p2, '4')]), { fixed: true }));
         nStations--;
       }
       if (leg && hard) {

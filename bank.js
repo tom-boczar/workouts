@@ -245,7 +245,7 @@
       cue: 'Hips snap, arms float.' },
 
     // ===== Groin / hip durability =====
-    { id: 'adductor_squeeze', name: 'Adductor ball squeeze', pat: 'groin', eq: 'mb', loc: 'SHO', tags: ['floor', 'rehab'], kind: 'time', unit: 'bw', start: null, secs: 20,
+    { id: 'adductor_squeeze', name: 'Adductor ball squeeze', pat: 'groin', eq: 'bw', loc: 'SHO', tags: ['floor', 'rehab'], kind: 'time', unit: 'bw', start: null, secs: 20,
       mus: 'Adductors (inner thigh)',
       fig: F(P.squeeze, [['mb', [84, 96], 6]], P.squeeze, [['mb', [84, 96], 5], ['arrow', [100, 86], [90, 92]], ['arrow', [68, 86], [78, 92]]]),
       setup: ['Lie on your back, knees bent, feet flat.', 'Place a medicine ball, rolled towel or pillow between your knees.'],
@@ -403,15 +403,6 @@
       move: ['Press both dumbbells overhead until your arms are straight.', 'Finish with biceps by your ears.', 'Lower for 2 seconds.'],
       watch: ['Arching your lower back.', 'Dumbbells drifting forward.', 'Using your legs to push it up.'],
       cue: 'Ribs down, press to the ceiling.' },
-    { id: 'landmine_press', name: 'Landmine press', pat: 'push_v', eq: 'landmine', loc: 'S', tags: ['barbell'], kind: 'reps', unit: 'total', start: 25,
-      mus: 'Shoulders, upper chest, core',
-      fig: F(P.landPressA, [['path', 'M8 122L82 30', 'm', 4]], P.landPressB, [['path', 'M8 122L104 4', 'm', 4]]),
-      setup: ['Set one end of a barbell in the landmine base. Load plates on the other end (the weight logged is the plates).', 'Split stance, hold the end of the bar at your shoulder.'],
-      move: ['Press the bar up and forward until your arm is straight.', 'Lower for 2 seconds back to your shoulder.', 'All reps on one side, then switch.'],
-      watch: ['Leaning back.', 'Shrugging.', 'Twisting to finish the rep.'],
-      cue: 'Punch up and out.' },
-
-    // ===== Pull =====
     { id: 'pullup', name: 'Strict pull-up', pat: 'pull_v', eq: 'bar', loc: 'S', tags: [], kind: 'reps', unit: 'bw', start: null,
       mus: 'Lats, upper back, biceps, grip',
       fig: F(P.pullHang, [['bar', 14]], P.pullTop, [['bar', 30]]),
@@ -505,13 +496,6 @@
       move: ['Pull the handle down and across your body to the opposite hip.', 'Rotate through your hips and pivot the back foot.', 'Return slowly. All reps, then switch sides.'],
       watch: ['Only moving your arms.', 'Rounding your back.', 'Yanking the weight.'],
       cue: 'Turn the hips, then the hands follow.' },
-    { id: 'landmine_rotation', name: 'Landmine rotation', pat: 'rot_core', eq: 'landmine', loc: 'S', tags: ['barbell'], kind: 'reps', unit: 'total', start: 10,
-      mus: 'Obliques, hips, shoulders',
-      fig: F(P.landRotA, [['path', 'M75 128L54 62', 'm', 4]], P.landRotB, [['path', 'M75 128L96 62', 'm', 4]]),
-      setup: ['Barbell end in the landmine base. Face it, holding the end with both hands at chest height, arms long.'],
-      move: ['Rotate the bar down to one hip, pivoting your back foot.', 'Bring it up through center and over to the other hip.', 'That is 2 reps. Keep it smooth.'],
-      watch: ['Bending your arms.', 'Feet stuck flat.', 'Going too heavy.'],
-      cue: 'Rainbow with straight arms.' },
     { id: 'ab_wheel', name: 'Ab wheel rollout', pat: 'core', eq: 'wheel', loc: 'S', tags: ['floor', 'hardcore'], kind: 'reps', unit: 'bw', start: null,
       mus: 'Abs, lats, shoulders',
       fig: F(P.abA, [['wheel', 'w']], P.abB, [['wheel', 'w']]),

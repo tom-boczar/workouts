@@ -1,7 +1,7 @@
 /* Workouts app: screens, logging, timers. Talks to your Apps Script backend. */
 (function () {
   'use strict';
-  var VERSION = '1.3';
+  var VERSION = '1.5';
   var E = window.Engine, B = window.Bank, FIG = window.Figures;
   var app = document.getElementById('app');
 
@@ -107,7 +107,7 @@
   var DOWS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function nice(dateStr, withDow) { var d = E.parse(dateStr); return (withDow ? DOWS[d.getDay()].slice(0, 3) + ', ' : '') + MONS[d.getMonth()] + ' ' + d.getDate(); }
-  function allEx() { return E.bank(S.data.custom); }
+  function allEx() { return E.bank((S.data.custom || []).concat(S.active && S.active.plan && S.active.plan.newEx || [])); }
   function exById(id) { return E.byIdIn(allEx(), id); }
   function settings() { var s = S.data.settings || {}; return { plannedDays: s.plannedDays || [1, 4, 5, 6], powerStart: s.powerStart || '2027-01-01', hockeyDay: s.hockeyDay == null ? 2 : s.hockeyDay, hockeyTime: s.hockeyTime || '22:30' }; }
   function toast(msg) { S.toast = msg; renderToast(); clearTimeout(S.toastT); S.toastT = setTimeout(function () { S.toast = null; renderToast(); }, 2800); }
@@ -290,7 +290,8 @@
         h += '<div class="card col" style="gap:8px;padding-bottom:8px"><div class="row" style="gap:12px"><span class="badge">' + 'ABC'[i] + '</span><div class="col" style="gap:2px;min-width:0"><b style="font-size:18px">' + esc(st.name) + '</b><span class="small muted">' + stationMeta(st) + '</span></div></div>' +
           (st.note ? '<span class="small muted">' + esc(st.note) + '</span>' : '') + '<div class="col" style="gap:0;border-top:1px solid var(--line)">';
         st.items.forEach(function (it) {
-          h += '<button class="exrow" data-a="guide" data-id="' + it.id + '"><span style="flex:1;min-width:0" class="col"><span style="font-size:17px;font-weight:600">' + esc(it.name) + '</span><span class="small muted" style="margin-top:-10px">' + esc(rx(it, st.rounds)) + '</span></span>' +
+          var isNew = (p.newEx || []).some(function (x) { return x.id === it.id; }) && !(S.data.custom || []).some(function (x) { return x.id === it.id; });
+          h += '<button class="exrow" data-a="guide" data-id="' + it.id + '"><span style="flex:1;min-width:0" class="col"><span style="font-size:17px;font-weight:600">' + esc(it.name) + (isNew ? ' <span class="tiny" style="color:var(--gold);font-weight:700;letter-spacing:1px">NEW</span>' : '') + '</span><span class="small muted" style="margin-top:-10px">' + esc(rx(it, st.rounds)) + '</span></span>' +
             '<span class="row small" style="gap:4px;color:var(--gold);font-weight:600;flex:none">How to' + ic('chev', 18, 2.5) + '</span></button>';
         });
         h += '</div></div>';
@@ -574,6 +575,9 @@
       });
     });
     commit('saveSession', { session: session, sets: sets });
+    // New exercises Gemini brought in join your library so they stay consistent and keep their form guide.
+    var usedIds = {}; sets.forEach(function (r) { usedIds[r.exId] = 1; });
+    (p.newEx || []).forEach(function (ex) { if (usedIds[ex.id] && !(S.data.custom || []).some(function (c) { return c.id === ex.id; })) commit('addExercise', { ex: ex }); });
     S.active = null; saveActive();
     S.form.comment = ''; S.form.ate = false; saveForm();
     S.screen = 'home'; render(); window.scrollTo(0, 0); toast('Workout saved');
