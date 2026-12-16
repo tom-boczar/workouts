@@ -125,6 +125,8 @@
   P.ellA = { h: [80, 12], n: [78, 23], hp: [72, 62], e: [88, 40], w: [104, 30], e2: [80, 44], w2: [92, 46], k: [84, 92], f: [90, 114], toe: [98, 114], k2: [64, 94], f2: [56, 116], toe2: [64, 116] };
   P.ellB = mod(P.ellA, { e: [80, 44], w: [92, 46], e2: [88, 40], w2: [104, 30], k: [66, 94], f: [58, 116], toe: [66, 116], k2: [84, 92], f2: [90, 114], toe2: [98, 114] });
   P.jackA = { fv: 1, h: [104, 26], n: [104, 37], sh: [95, 41], sh2: [113, 41], hp: [104, 78], e: [92, 60], w: [92, 78], e2: [116, 60], w2: [116, 78], k: [100, 101], f: [98, 124], k2: [108, 101], f2: [110, 124] };
+  P.hipCircA = mod(stand, { k: [92, 72], f: [88, 98], toe: [96, 100], e: [64, 44], w: [58, 58] });
+  P.hipCircB = { fv: 1, h: [75, 16], n: [75, 27], sh: [66, 31], sh2: [84, 31], hp: [75, 70], e: [60, 50], w: [56, 66], e2: [88, 50], w2: [86, 66], k: [72, 97], f: [70, 124], k2: [102, 76], f2: [96, 102] };
   P.jackB = mod(P.jackA, { e: [86, 26], w: [92, 8], e2: [122, 26], w2: [116, 8], k2: [116, 101], f2: [126, 124] });
 
   // Pallof press is easiest to show from above.
@@ -531,7 +533,7 @@
       move: ['Drive one knee toward your chest.', 'Switch legs in a steady rhythm.', 'Keep your hips level with your shoulders.'],
       watch: ['Hips bouncing high.', 'Hands drifting forward.', 'Sloppy speed.'],
       cue: 'Quick feet, quiet hips.' },
-    { id: 'high_knees', name: 'High-knee march', pat: 'cardio', eq: 'bw', loc: 'SHO', tags: ['rehab'], kind: 'time', unit: 'bw', start: null, secs: 30,
+    { id: 'high_knees', name: 'High-knee march', pat: 'cardio', eq: 'bw', loc: 'STHO', tags: ['rehab'], kind: 'time', unit: 'bw', start: null, secs: 30,
       mus: 'Hip flexors, conditioning',
       fig: F(P.kneeA, [], P.kneeB, []),
       setup: ['Stand tall, arms bent at 90 degrees.'],
@@ -540,6 +542,13 @@
       cue: 'Tall posture, knees up.' },
 
     // ===== Mobility =====
+    { id: 'hip_circles', name: 'Standing hip circles', pat: 'mobility', eq: 'bw', loc: 'STHO', tags: ['rehab'], kind: 'reps', unit: 'bw', start: null,
+      mus: 'Hip mobility, balance',
+      fig: F(P.hipCircA, [], P.hipCircB, [['arrow', [104, 60], [112, 74]]]),
+      setup: ['Stand tall on one leg. Lightly hold a rack or wall for balance.'],
+      move: ['Lift the free knee in front of you to hip height.', 'Slowly open the knee out to the side, then lower it, drawing a big circle.', 'Reverse the direction, then switch legs. Stay in a pain-free range.'],
+      watch: ['Leaning your torso to make the circle bigger.', 'Rushing.', 'Forcing the range if the groin pinches.'],
+      cue: 'Big slow circles, tall chest.' },
     { id: 'worlds_greatest', name: 'World\'s greatest stretch', pat: 'mobility', eq: 'bw', loc: 'SHO', tags: ['floor', 'rehab'], kind: 'reps', unit: 'bw', start: null,
       mus: 'Hips, hamstrings, upper back',
       fig: F(P.wgsA, [], P.wgsB, []),

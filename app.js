@@ -1,7 +1,7 @@
 /* Workouts app: screens, logging, timers. Talks to your Apps Script backend. */
 (function () {
   'use strict';
-  var VERSION = '1.1';
+  var VERSION = '1.3';
   var E = window.Engine, B = window.Bank, FIG = window.Figures;
   var app = document.getElementById('app');
 
@@ -276,7 +276,7 @@
     },
 
     building: function () {
-      return '<div class="col" style="gap:20px;align-items:center;justify-content:center;min-height:70vh;text-align:center"><div class="spin"></div><h1 style="font-size:32px">Building your workout</h1><p class="muted" style="margin:0">Reading your log and today\'s answers…</p></div>';
+      return '<div class="col" style="gap:20px;align-items:center;justify-content:center;min-height:70vh;text-align:center"><div class="spin"></div><h1 style="font-size:32px">Building your workout</h1><p class="muted" style="margin:0">Reading your log and today\'s answers. This usually takes 10 to 30 seconds.</p></div>';
     },
 
     overview: function () {
@@ -284,7 +284,7 @@
       var locTxt = f.loc === 'school' ? 'School · ' + (f.students ? 'students' : 'no students') : f.loc === 'home' ? 'Home' : 'Outside';
       var h = '<div class="row"><button class="iconbtn" aria-label="Back to home" data-a="cancelPlan">' + ic('back', 22, 2.5) + '</button><span class="eyebrow">Today\'s workout</span></div>';
       h += '<div class="col"><h1>' + esc(p.title) + '</h1><div class="row" style="flex-wrap:wrap;gap:8px"><span class="pill">' + locTxt + '</span><span class="pill">' + f.time + ' min</span><span class="pill">Effort ' + esc(p.effort) + '</span></div></div>';
-      if (p.offline) h += '<div class="warn">Built offline from your rules' + (p.reason ? ' (' + esc(p.reason) + ')' : '') + '. It still follows everything in your plan.</div>';
+      if (p.offline) h += '<div class="warn">Built offline from your rules' + (p.reason ? ' (' + esc(p.reason) + ')' : '') + '. It still follows everything in your plan.' + (p.detail ? '<div class="tiny" style="margin-top:6px;opacity:.75;word-break:break-word">' + esc(p.detail) + '</div>' : '') + '</div>';
       if (p.why) h += '<div class="card col" style="gap:6px;padding:14px 16px"><span class="tiny muted" style="font-weight:700;letter-spacing:1.2px">WHY THIS WORKOUT</span><p style="margin:0;font-size:16px;line-height:1.45;color:var(--text2)">' + esc(p.why) + '</p></div>';
       p.stations.forEach(function (st, i) {
         h += '<div class="card col" style="gap:8px;padding-bottom:8px"><div class="row" style="gap:12px"><span class="badge">' + 'ABC'[i] + '</span><div class="col" style="gap:2px;min-width:0"><b style="font-size:18px">' + esc(st.name) + '</b><span class="small muted">' + stationMeta(st) + '</span></div></div>' +
@@ -308,14 +308,18 @@
       h += '<h1>' + esc(st.name) + '</h1>';
       h += '<div class="callout"><span style="color:var(--gold);flex:none;margin-top:1px">' + ic('clock') + '</span><span>' + stationInstr(st) + '</span></div>';
       st.items.forEach(function (it, j) {
-        var ex = exById(it.id) || {}, key = i + '-' + j, open = !!S.ui.tips[key];
-        h += '<div class="card col" style="gap:8px"><button class="between" style="background:none;border:none;padding:0;min-height:44px;text-align:left;color:var(--text)" aria-expanded="' + open + '" data-a="tips" data-k="' + key + '">' +
+        var ex = exById(it.id) || {}, key = i + '-' + j, open = !!S.ui.tips[key], hasTips = (ex.move || []).length > 0;
+        h += '<div class="card col" style="gap:8px' + (it.added ? ';border-color:var(--goldline)' : '') + '">';
+        if (hasTips) h += '<button class="between" style="background:none;border:none;padding:0;min-height:44px;text-align:left;color:var(--text)" aria-expanded="' + open + '" data-a="tips" data-k="' + key + '">' +
           '<span style="font-size:20px;font-weight:700">' + esc(it.name) + '</span><span class="row small" style="gap:4px;color:var(--gold);font-weight:600;flex:none">' + (open ? 'Hide' : 'Tips') + ic('info', 18) + '</span></button>';
-        if (open) h += '<div class="tips">' + (ex.move || []).map(function (m) { return '<div class="row" style="align-items:flex-start;gap:8px"><b style="color:var(--gold)">•</b><span>' + esc(m) + '</span></div>'; }).join('') + (ex.cue ? '<b style="color:var(--gold)">Cue: ' + esc(ex.cue) + '</b>' : '') + '</div>';
-        h += '<span style="font-size:15px;font-weight:600;color:var(--text2)">Planned: ' + esc(rx(it, st.rounds)) + '</span>';
+        else h += '<div class="between" style="min-height:44px"><span style="font-size:20px;font-weight:700">' + esc(it.name) + '</span></div>';
+        if (open && hasTips) h += '<div class="tips">' + (ex.move || []).map(function (m) { return '<div class="row" style="align-items:flex-start;gap:8px"><b style="color:var(--gold)">•</b><span>' + esc(m) + '</span></div>'; }).join('') + (ex.cue ? '<b style="color:var(--gold)">Cue: ' + esc(ex.cue) + '</b>' : '') + '</div>';
+        if (it.added) h += '<div class="between"><span style="font-size:15px;font-weight:600;color:var(--gold2)">Added by you</span><button class="link" style="min-height:36px" data-a="removeAdded" data-j="' + j + '">Remove</button></div>';
+        else h += '<span style="font-size:15px;font-weight:600;color:var(--text2)">Planned: ' + esc(rx(it, st.rounds)) + '</span>';
         h += logInputs(i, j, it, st);
         h += '</div>';
       });
+      h += addExerciseForm(i);
       h += '<span class="small muted">Change only what you didn\'t hit as planned. Edited numbers turn gold.</span>';
       var last = i === p.stations.length - 1;
       h += '<div class="col" style="gap:8px"><button class="btn" data-a="doneStation">' + ic('check', 22, 3) + 'Completed Station ' + letter + '</button>';
@@ -434,8 +438,44 @@
     }
     return h;
   }
+  // ---------------------------------------------------------------- write in your own exercise mid-station
+  function addExerciseForm(i) {
+    var F = S.ui.add;
+    if (!F || F.station !== i) return '<button class="btn2" data-a="openAdd">' + ic('plus') + 'Add an exercise to this station</button>';
+    var names = allEx().filter(function (x) { return x.kind === 'reps' || x.kind === 'time'; }).map(function (x) { return '<option value="' + esc(x.name) + '"></option>'; }).join('');
+    var h = '<div class="card col" style="gap:12px;border-color:var(--gold)"><b style="font-size:18px">Add an exercise</b>';
+    h += '<label class="small muted" for="add-name">Exercise (pick from the list or type your own)</label><input id="add-name" type="text" list="add-names" autocomplete="off" value="' + esc(F.name) + '" placeholder="e.g., Farmer carry"><datalist id="add-names">' + names + '</datalist>';
+    h += '<div class="grid2"><button class="seg' + (F.mode === 'reps' ? ' on' : '') + '" data-a="addMode" data-v="reps">Reps + weight</button><button class="seg' + (F.mode === 'time' ? ' on' : '') + '" data-a="addMode" data-v="time">Time</button></div>';
+    h += '<div class="setgrid tiny muted" style="font-weight:700;letter-spacing:1px;grid-template-columns:repeat(3,minmax(0,1fr))"><span>SETS</span><span>' + (F.mode === 'time' ? 'SECONDS' : 'REPS') + '</span><span>' + (F.mode === 'time' ? '' : 'LB (blank = BW)') + '</span></div>';
+    h += '<div class="setgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><input id="add-sets" type="text" inputmode="numeric" aria-label="Sets" value="' + esc(F.sets) + '">' +
+      (F.mode === 'time' ? '<input id="add-secs" type="text" inputmode="numeric" aria-label="Seconds" value="' + esc(F.secs) + '"><span></span>' :
+        '<input id="add-reps" type="text" inputmode="text" aria-label="Reps" value="' + esc(F.reps) + '"><input id="add-load" type="text" inputmode="decimal" aria-label="Pounds" value="' + esc(F.load) + '">') + '</div>';
+    h += '<div class="row"><button class="btn2" style="flex:2;background:var(--gold);color:#111;border-color:var(--gold)" data-a="saveAdd">Add to Station ' + 'ABC'[i] + '</button><button class="btn2" style="flex:1" data-a="cancelAdd">Cancel</button></div></div>';
+    return h;
+  }
+  function readAdd() {
+    var F = S.ui.add; if (!F) return F;
+    ['name', 'sets', 'reps', 'load', 'secs'].forEach(function (k) { var el = document.getElementById('add-' + k); if (el) F[k] = el.value.trim(); });
+    return F;
+  }
+  function saveAdd() {
+    var F = readAdd(), A = S.active, i = A.idx, st = A.plan.stations[i];
+    if (!F.name) { toast('Type the exercise name'); return; }
+    var match = allEx().filter(function (x) { return x.name.toLowerCase() === F.name.toLowerCase(); })[0];
+    var sets = Math.max(1, Math.min(10, parseInt(F.sets, 10) || 1));
+    var load = F.mode === 'reps' && F.load !== '' && !isNaN(parseFloat(F.load)) ? String(parseFloat(F.load)) : '';
+    var it = { id: match ? match.id : 'own_' + F.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30), name: match ? match.name : F.name,
+      kind: F.mode === 'time' ? 'time' : 'reps', unit: F.mode === 'time' || load === '' ? 'bw' : (match && match.unit !== 'bw' ? match.unit : 'single'), eq: match ? match.eq : 'other', added: true, sets: sets };
+    if (it.kind === 'time') it.seconds = Math.max(5, parseInt(F.secs, 10) || 30); else { it.reps = F.reps || '10'; it.load = load === '' ? null : +load; }
+    st.items.push(it);
+    var rows = [];
+    for (var r = 0; r < sets; r++) rows.push({ reps: it.reps || '', load: load, secs: it.seconds ? String(it.seconds) : '', mins: '', dist: '', setting: '' });
+    A.logs[i].push(rows);
+    S.ui.add = null; saveActive(); var y = window.scrollY; render(); window.scrollTo(0, y); toast('Added ' + it.name);
+  }
   function countChanges(A) {
     var n = 0;
+    A.plan.stations.forEach(function (st, i) { if (i < (A.endedEarly ? A.completed : A.plan.stations.length)) st.items.forEach(function (it) { if (it.added) n++; }); });
     A.logs.forEach(function (st, i) { if (i >= (A.endedEarly ? A.completed : A.plan.stations.length)) return; st.forEach(function (it, j) { it.forEach(function (row, r) { ['reps', 'load', 'secs', 'mins'].forEach(function (f) { if (isEdited(i, j, r, f)) n++; }); }); }); });
     return n;
   }
@@ -449,7 +489,8 @@
     var ctx = E.buildContext(form, S.data, new Date());
     var prompt = E.buildPrompt(ctx);
     var done = false;
-    api('generate', { prompt: prompt }, 45000).then(function (j) {
+    var t0 = Date.now();
+    api('generate', { prompt: prompt }, 120000).then(function (j) {
       var raw = parseJSON(j.text);
       var plan = E.validate(raw, ctx);
       if (!plan) throw new Error('Gemini\'s plan did not fit your rules');
@@ -457,7 +498,8 @@
       finishBuild(plan, form);
     }).catch(function (e) {
       var plan = E.fallback(ctx);
-      plan.reason = /Failed to fetch|NetworkError|abort/i.test(e.message) ? 'no connection' : (/429|quota|RESOURCE/i.test(e.message) ? 'Gemini daily limit reached' : (e.code === 'auth' ? 'passcode problem' : 'Gemini unavailable'));
+      plan.reason = failReason(e, Date.now() - t0);
+      plan.detail = String(e.message || '').slice(0, 160);
       finishBuild(plan, form);
     });
     function finishBuild(plan, form) {
@@ -465,6 +507,16 @@
       S.active = { plan: plan, form: form, date: today(), phase: 'overview', logs: initLogs(plan), idx: 0, quote: Math.floor(Math.random() * B.QUOTES.length) };
       saveActive(); S.screen = 'overview'; S.ui.tips = {}; render(); window.scrollTo(0, 0);
     }
+  }
+  function failReason(e, ms) {
+    var m = String(e && e.message || '');
+    if (e && e.name === 'AbortError' || /abort/i.test(m)) return 'Gemini took longer than 2 minutes';
+    if (/Failed to fetch|Load failed|NetworkError|network/i.test(m)) return navigator.onLine === false ? 'no internet connection' : 'could not reach your Apps Script';
+    if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return 'Gemini daily limit reached';
+    if (e && e.code === 'auth') return 'passcode problem';
+    if (/did not fit/.test(m)) return 'Gemini\'s plan broke your rules';
+    if (/API key|401|403|PERMISSION|UNAUTH/i.test(m)) return 'Gemini key problem';
+    return 'Gemini unavailable';
   }
   function parseJSON(t) {
     t = String(t || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -484,7 +536,7 @@
   }
   function nextStation() {
     var A = S.active; A.idx++; A.phase = 'station'; A.stationStart = Date.now();
-    saveActive(); S.screen = 'station'; S.ui.confirmEnd = false; render(); window.scrollTo(0, 0);
+    saveActive(); S.screen = 'station'; S.ui.confirmEnd = false; S.ui.add = null; render(); window.scrollTo(0, 0);
   }
   function toFinish() {
     var A = S.active; A.finishedAt = Date.now(); A.phase = 'finish';
@@ -844,6 +896,7 @@
     h += '<section class="col"><h2>Explosive & lateral work</h2><span class="small muted">Starts on this date, low level first. Bounds, hops and jumps unlock after 3 weeks without groin complaints.</span><input type="date" data-in="powerStart" value="' + esc(st.powerStart) + '" aria-label="Explosive work start date"></section>';
     h += '<section class="col"><h2>Sound</h2><button class="btn2" data-a="testChime">' + ic('bell') + 'Test the chime</button><span class="small muted">Play some music first to check the chime plays over it. Keep the ringer switch on.</span></section>';
     h += '<section class="col"><h2>Connection</h2><span class="small muted" style="word-break:break-all">' + esc(S.cfg ? S.cfg.api : '') + '</span>' +
+      '<button class="btn2" data-a="checkConn">Check connection and Gemini</button><div id="connres" class="small"></div>' +
       '<button class="btn2" data-a="sync">Refresh data from Google Sheet</button><button class="btn2" data-a="disconnect">Change address or passcode</button><div id="syncnote">' + syncNote() + '</div></section>';
     h += '<span class="tiny muted" style="text-align:center">Workouts app ' + VERSION + '</span>';
     return h;
@@ -897,6 +950,29 @@
     delSession: function (ds) { if (!S.sheet.confirm) { S.sheet.confirm = true; toast('Tap Delete again to confirm'); return; } commit('deleteSession', { id: ds.id }); S.sheet = null; render(); toast('Deleted'); },
     libf: function (ds) { S.ui.lib.f = ds.v; render(); },
     planDay: function (ds) { var st = settings(), v = +ds.v, list = st.plannedDays.slice(); var k = list.indexOf(v); if (k >= 0) list.splice(k, 1); else list.push(v); list.sort(); saveSet('plannedDays', list); render(); },
+    openAdd: function () { S.ui.add = { station: S.active.idx, name: '', mode: 'reps', sets: String(S.active.plan.stations[S.active.idx].rounds || 3), reps: '10', load: '', secs: '30' }; var y = window.scrollY; render(); window.scrollTo(0, y); var n = document.getElementById('add-name'); if (n) n.focus(); },
+    addMode: function (ds) { readAdd(); S.ui.add.mode = ds.v; var y = window.scrollY; render(); window.scrollTo(0, y); },
+    cancelAdd: function () { S.ui.add = null; var y = window.scrollY; render(); window.scrollTo(0, y); },
+    saveAdd: saveAdd,
+    removeAdded: function (ds) { var A = S.active, j = +ds.j; A.plan.stations[A.idx].items.splice(j, 1); A.logs[A.idx].splice(j, 1); S.ui.tips = {}; saveActive(); var y = window.scrollY; render(); window.scrollTo(0, y); },
+    checkConn: function () {
+      var out = document.getElementById('connres'); if (!out) return;
+      out.innerHTML = '<span class="muted">Checking your Apps Script…</span>';
+      var t0 = Date.now();
+      api('ping', {}, 30000).then(function (j) {
+        var a = ((Date.now() - t0) / 1000).toFixed(1);
+        out.innerHTML = '<div>Apps Script: <b style="color:var(--green)">connected</b> (' + a + ' s, version ' + esc(j.version) + ')</div><div class="muted">Asking Gemini…</div>';
+        if (!j.gemini) { out.innerHTML += '<div class="warn">No GEMINI_API_KEY found in Script properties.</div>'; return; }
+        var t1 = Date.now();
+        return api('generate', { prompt: 'Reply with JSON only: {"ok": true}' }, 120000).then(function (g) {
+          out.innerHTML = out.innerHTML.replace('<div class="muted">Asking Gemini…</div>', '') + '<div>Gemini: <b style="color:var(--green)">working</b> (' + ((Date.now() - t1) / 1000).toFixed(1) + ' s, ' + esc(g.model) + ')</div>';
+        }).catch(function (e) {
+          out.innerHTML = out.innerHTML.replace('<div class="muted">Asking Gemini…</div>', '') + '<div class="warn">Gemini: ' + esc(failReason(e, Date.now() - t1)) + '<br><span class="tiny">' + esc(String(e.message).slice(0, 200)) + '</span></div>';
+        });
+      }).catch(function (e) {
+        out.innerHTML = '<div class="warn">Apps Script: ' + esc(failReason(e, Date.now() - t0)) + '<br><span class="tiny">' + esc(String(e.message).slice(0, 200)) + '</span></div>';
+      });
+    },
     testChime: function () { unlockAudio(); chime(); toast('Chime playing. No sound? Turn Silent Mode off and turn the volume up.'); },
     sync: function () { flush(); pull().then(function () { toast('Up to date'); }); },
     disconnect: function () { S.cfgDraft = S.cfg; drop('wo_cfg'); S.cfg = null; render(); }

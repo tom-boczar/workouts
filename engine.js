@@ -307,7 +307,7 @@
 
   function pickPartner(ctx, item, used, rand) {
     var first = byId(ctx, item.id);
-    var pool = ctx.candidates.filter(function (x) { return !used[x.id] && !isCardio(x) && x.id !== item.id && x.pat !== first.pat && !has(x, 'power'); });
+    var pool = ctx.candidates.filter(function (x) { return !used[x.id] && !isCardio(x) && x.id !== item.id && x.pat !== first.pat && !has(x, 'power') && !has(x, 'lateral') && !has(x, 'barbell') && !(ctx.gates.light && has(x, 'hardcore')); });
     if (!pool.length) return null;
     var sameLoad = pool.filter(function (x) { var l = ctx.loads[x.id]; return eqClass(x) !== 'db' || (l != null && item.load != null && Math.abs(l - item.load) <= 5); });
     var src = sameLoad.length ? sameLoad : pool;
@@ -322,7 +322,7 @@
     pull_h: ['chest_supported_row', 'db_row', 'cable_row', 'trx_row'], pull_v: ['pullup', 'cable_pulldown'],
     core: ['dead_bug', 'plank', 'side_plank', 'suitcase_march', 'ab_wheel', 'bird_dog', 'mountain_climber'], rot_core: ['pallof_press', 'cable_chop', 'landmine_rotation'],
     groin: ['adductor_squeeze', 'copenhagen', 'side_lying_adduction'], calf: ['calf_raise'],
-    recov_core: ['dead_bug', 'bird_dog'], recov_groin: ['adductor_squeeze', 'side_lying_adduction'], mobility: ['hip_9090', 'worlds_greatest', 'open_book'],
+    recov_core: ['dead_bug', 'bird_dog', 'pallof_press', 'suitcase_march', 'side_plank'], recov_groin: ['adductor_squeeze', 'side_lying_adduction', 'hip_circles', 'high_knees'], mobility: ['hip_9090', 'worlds_greatest', 'open_book', 'hip_circles'],
     power1: ['box_step_off', 'mb_slam', 'pogo_hops', 'lateral_band_walk', 'side_shuffle', 'jump_rope'], power2: ['lateral_bound', 'box_jump', 'broad_jump', 'mb_rot_throw', 'kb_swing']
   };
   function choose(ctx, key, used, rand, mainLift) {
@@ -358,6 +358,56 @@
     return 'strength';
   }
 
+  // ---------- station size and time helpers ----------
+  function cardioOnly(st) { return st.items.every(function (x) { return x.kind === 'cardio' || x.kind === 'video'; }); }
+  function estMinutes(plan) {
+    var sec = 0;
+    plan.stations.forEach(function (st) {
+      if (cardioOnly(st)) { st.items.forEach(function (x) { sec += (x.minutes || 0) * 60; }); }
+      else {
+        var per = 0;
+        st.items.forEach(function (x) {
+          var side = /side/.test(x.reps || '') || /side/.test(x.note || '');
+          per += x.kind === 'time' ? (x.seconds || 30) * (side ? 2 : 1) + 10 : (side ? 75 : 45);
+        });
+        sec += st.rounds * (per + st.restBetweenRounds);
+      }
+      sec += st.breakAfter || 60;
+    });
+    return sec / 60;
+  }
+  function easyPool(ctx, used) {
+    return ctx.candidates.filter(function (x) { return !used[x.id] && !isCardio(x) && !has(x, 'power') && !has(x, 'hardcore') && (has(x, 'rehab') || ['core', 'mobility', 'groin', 'calf', 'rot_core'].indexOf(x.pat) >= 0); });
+  }
+  function addOne(st, ctx, used, rand, easy) {
+    var ex;
+    if (easy) { var pool = easyPool(ctx, used).filter(function (x) { return !st.items.some(function (i) { return byId(ctx, i.id).pat === x.pat; }); }); if (!pool.length) pool = easyPool(ctx, used); ex = pool.length ? pool[Math.floor(rand() * pool.length)] : null; }
+    else ex = pickPartner(ctx, st.items[0], used, rand);
+    if (!ex) return false;
+    used[ex.id] = 1;
+    st.items.push(normItem(ex, { reps: ex.kind === 'reps' ? (ex.id === 'ab_wheel' ? '6' : (['core', 'mobility', 'groin', 'single_leg'].indexOf(ex.pat) >= 0 ? '8/side' : '10')) : null }, ctx));
+    return true;
+  }
+  // Every station that is not just cardio gets 2-4 exercises.
+  function ensureMin(plan, ctx, used, rand, easy) {
+    plan.stations.forEach(function (st) { var guard = 0; while (!cardioOnly(st) && st.items.length < 2 && guard++ < 3) { if (!addOne(st, ctx, used, rand, easy)) break; } });
+  }
+  // Grow the session toward the time he chose: longer cardio, a 3rd exercise, then an extra round.
+  function fillTime(plan, ctx, used, rand, t, easy) {
+    var guard = 0;
+    var goal = ctx.gates.light ? t * 0.7 : t - 4;
+    while (estMinutes(plan) < goal && guard++ < 12) {
+      var grew = false;
+      var c = plan.stations.filter(cardioOnly)[0];
+      if (c && plan.stations.length === 1) { c.items[0].minutes = Math.min(60, c.items[0].minutes + 5); continue; }
+      var strength = plan.stations.filter(function (s) { return !cardioOnly(s) && !s.fixed; });
+      for (var i = 0; i < strength.length && !grew; i++) if (strength[i].items.length < 3) grew = addOne(strength[i], ctx, used, rand, easy);
+      for (var j = 0; j < strength.length && !grew; j++) if (strength[j].rounds < (easy ? 3 : 4)) { strength[j].rounds++; grew = true; }
+      if (!grew && c) { c.items[0].minutes = Math.min(60, c.items[0].minutes + 5); grew = true; }
+      if (!grew) break;
+    }
+  }
+
   function fallback(ctx) {
     var g = ctx.gates, f = ctx.form, rand = rng(ctx.today + f.loc + f.type + f.time), used = {};
     var type = decideType(ctx);
@@ -373,7 +423,7 @@
       var nStations = t <= 20 ? 2 : 3;
       if (g.powerAllowed && t >= 30) {
         var p1 = take('power1'), p2 = g.stage >= 2 ? take('power2') : take('power1');
-        plan.stations.push(station('Power', 3, 45, 60, 'Fresh and fast. Full rest between rounds; quality over speed.', [p1 && item(ctx, p1, has(p1, 'impact') || p1.pat === 'power' ? '4' : '6'), p2 && item(ctx, p2, '4')]));
+        plan.stations.push(Object.assign(station('Power', 3, 45, 60, 'Fresh and fast. Full rest between rounds; quality over speed.', [p1 && item(ctx, p1, has(p1, 'impact') || p1.pat === 'power' ? '4' : '6'), p2 && item(ctx, p2, '4')]), { fixed: true }));
         nStations--;
       }
       if (leg && hard) {
@@ -424,15 +474,24 @@
       plan.title = (low ? 'Low-impact ' : '') + 'HIIT';
       plan.why = low ? 'Kept low impact today to protect your adductor and recovery.' : 'A conditioning day to build hockey engine.';
     } else {
-      // recovery
+      // recovery: easy machine + mobility/trunk stations sized to the time available
+      plan.effort = '4-5/10';
       var cm = ['bike', 'elliptical', 'incline_walk'].filter(function (id) { return candOK(ctx, id); })[0];
-      if (cm && t >= 30) plan.stations.push(station('Easy flush', 1, 0, 60, '', [item(ctx, byId(ctx, cm), null, { minutes: t >= 45 ? 20 : 15, target: 'Very easy, 4-5/10. Just move.' })]));
+      var flush = t <= 20 ? 8 : t <= 30 ? 12 : 20;
+      if (cm) plan.stations.push(station('Easy flush', 1, 0, 60, '', [item(ctx, byId(ctx, cm), null, { minutes: flush, target: 'Very easy, 4-5/10. Just move.' })]));
       var r1 = take('recov_core'), r2 = take('mobility'), r3 = take('calf'), r4 = take('recov_groin');
-      plan.stations.push(station('Mobility + trunk', 2, 20, 60, 'Slow and controlled. No aggressive adductor stretching.', [r1 && item(ctx, r1, '8/side'), r2 && item(ctx, r2, '5/side'), r3 && item(ctx, r3, '15'), r4 && item(ctx, r4, '8/side')]));
+      plan.stations.push(station('Mobility + trunk', t >= 45 ? 3 : 2, 20, 60, 'Slow and controlled. No aggressive adductor stretching.', [r1 && item(ctx, r1, '8/side'), r2 && item(ctx, r2, '5/side'), r3 && item(ctx, r3, '15'), r4 && item(ctx, r4, '8/side')]));
+      if (t >= 45) {
+        var r5 = take('recov_core'), r6 = take('rot_core') || take('mobility');
+        plan.stations.push(station('Core + hips', 2, 20, 60, '', [r5 && item(ctx, r5, '8/side'), r6 && item(ctx, r6, '8/side')]));
+      }
       plan.title = 'Recovery session';
       plan.why = 'An easy day to recover and keep moving.';
     }
+    if (type === 'cardio' || type === 'run') plan.effort = /hard/.test(JSON.stringify(plan.stations)) ? '6-8/10' : '5-6/10';
     plan.stations = plan.stations.filter(function (s) { return s.items.length; });
+    ensureMin(plan, ctx, used, rand, type === 'recovery');
+    fillTime(plan, ctx, used, rand, t, type === 'recovery');
     groupLoads(plan.stations, ctx);
     plan.issues = [];
     plan.offline = true;
