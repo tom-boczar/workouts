@@ -1,7 +1,7 @@
 /* Workouts app: screens, logging, timers. Talks to your Apps Script backend. */
 (function () {
   'use strict';
-  var VERSION = '1.0';
+  var VERSION = '1.1';
   var E = window.Engine, B = window.Bank, FIG = window.Figures;
   var app = document.getElementById('app');
 
@@ -541,6 +541,12 @@
     try {
       if (!audioCtx) unlockAudio();
       if (!audioCtx) return;
+      if (audioCtx.state !== 'running') { audioCtx.resume().then(playTones).catch(playTones); return; }
+      playTones();
+    } catch (e) { }
+  }
+  function playTones() {
+    try {
       try { if (navigator.audioSession) navigator.audioSession.type = 'transient'; } catch (e) { }
       var t0 = audioCtx.currentTime + 0.05;
       [880, 1175, 1568].forEach(function (fq, k) {
@@ -891,7 +897,7 @@
     delSession: function (ds) { if (!S.sheet.confirm) { S.sheet.confirm = true; toast('Tap Delete again to confirm'); return; } commit('deleteSession', { id: ds.id }); S.sheet = null; render(); toast('Deleted'); },
     libf: function (ds) { S.ui.lib.f = ds.v; render(); },
     planDay: function (ds) { var st = settings(), v = +ds.v, list = st.plannedDays.slice(); var k = list.indexOf(v); if (k >= 0) list.splice(k, 1); else list.push(v); list.sort(); saveSet('plannedDays', list); render(); },
-    testChime: function () { unlockAudio(); setTimeout(chime, 150); },
+    testChime: function () { unlockAudio(); chime(); toast('Chime playing. No sound? Turn Silent Mode off and turn the volume up.'); },
     sync: function () { flush(); pull().then(function () { toast('Up to date'); }); },
     disconnect: function () { S.cfgDraft = S.cfg; drop('wo_cfg'); S.cfg = null; render(); }
   };
