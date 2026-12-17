@@ -1,7 +1,7 @@
 /* Workouts app: screens, logging, timers. Talks to your Apps Script backend. */
 (function () {
   'use strict';
-  var VERSION = '1.5';
+  var VERSION = '1.6';
   var E = window.Engine, B = window.Bank, FIG = window.Figures;
   var app = document.getElementById('app');
 
@@ -276,7 +276,7 @@
     },
 
     building: function () {
-      return '<div class="col" style="gap:20px;align-items:center;justify-content:center;min-height:70vh;text-align:center"><div class="spin"></div><h1 style="font-size:32px">Building your workout</h1><p class="muted" style="margin:0">Reading your log and today\'s answers. This usually takes 10 to 30 seconds.</p></div>';
+      return '<div class="col" style="gap:20px;align-items:center;justify-content:center;min-height:70vh;text-align:center"><div class="spin"></div><h1 style="font-size:32px">Building your workout</h1><p class="muted" style="margin:0" id="build-msg">Reading your log and today\'s answers. This usually takes 10 to 30 seconds.</p></div>';
     },
 
     overview: function () {
@@ -490,18 +490,41 @@
     var ctx = E.buildContext(form, S.data, new Date());
     var prompt = E.buildPrompt(ctx);
     var done = false;
-    var t0 = Date.now();
-    api('generate', { prompt: prompt }, 120000).then(function (j) {
+    var t0 = Date.now(), job = 'j' + t0 + Math.floor(Math.random() * 1000);
+    function useResult(j) {
+      if (!j.ok) { var er = new Error(j.error || 'Gemini unavailable'); throw er; }
       var raw = parseJSON(j.text);
       var plan = E.validate(raw, ctx);
       if (!plan) throw new Error('Gemini\'s plan did not fit your rules');
       plan.model = j.model;
       finishBuild(plan, form);
-    }).catch(function (e) {
+    }
+    function offline(e) {
       var plan = E.fallback(ctx);
       plan.reason = failReason(e, Date.now() - t0);
-      plan.detail = String(e.message || '').slice(0, 160);
+      plan.detail = String(e && e.message || '').slice(0, 160);
       finishBuild(plan, form);
+    }
+    // The phone drops a request after about 60 s; if that happens, ask the script for the parked result.
+    function poll(tries, missing) {
+      if (done) return;
+      if (Date.now() - t0 > 150000) return offline(new Error('Gemini took longer than 2.5 minutes'));
+      var msg = document.getElementById('build-msg'); if (msg) msg.textContent = 'Gemini is taking longer than usual. Still waiting…';
+      setTimeout(function () {
+        api('job', { id: job }, 15000).then(function (j) {
+          if (j.missing) { if (missing >= 2) return offline(new Error('The request never reached your Apps Script (Load failed)')); return poll(tries + 1, missing + 1); }
+          if (j.pending) return poll(tries + 1, 0);
+          try { useResult(j); } catch (e) { offline(e); }
+        }).catch(function (e) { if (tries > 6) offline(e); else poll(tries + 1, missing); });
+      }, 4000);
+    }
+    api('generate', { prompt: prompt, job: job }, window.__genTimeout || 50000).then(function (j) {
+      try { useResult(j); } catch (e) { offline(e); }
+    }).catch(function (e) {
+      var m = String(e && e.message || '');
+      if (e && e.code === 'auth') return offline(e);
+      if (e && e.name === 'AbortError' || /abort|Load failed|Failed to fetch|NetworkError|network/i.test(m)) return poll(0, 0);
+      offline(e);
     });
     function finishBuild(plan, form) {
       if (done) return; done = true;
@@ -965,7 +988,8 @@
       var t0 = Date.now();
       api('ping', {}, 30000).then(function (j) {
         var a = ((Date.now() - t0) / 1000).toFixed(1);
-        out.innerHTML = '<div>Apps Script: <b style="color:var(--green)">connected</b> (' + a + ' s, version ' + esc(j.version) + ')</div><div class="muted">Asking Gemini…</div>';
+        var lg = j.lastGen ? '<div class="tiny muted">Last workout build: ' + (j.lastGen.ok ? 'worked' : 'failed') + ' in ' + j.lastGen.seconds + ' s' + (j.lastGen.model ? ' (' + esc(j.lastGen.model) + ')' : '') + (j.lastGen.error ? ': ' + esc(j.lastGen.error) : '') + '</div>' : '';
+        out.innerHTML = '<div>Apps Script: <b style="color:var(--green)">connected</b> (' + a + ' s, version ' + esc(j.version) + ')</div>' + lg + '<div class="muted">Asking Gemini…</div>';
         if (!j.gemini) { out.innerHTML += '<div class="warn">No GEMINI_API_KEY found in Script properties.</div>'; return; }
         var t1 = Date.now();
         return api('generate', { prompt: 'Reply with JSON only: {"ok": true}' }, 120000).then(function (g) {
