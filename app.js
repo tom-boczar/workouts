@@ -1,7 +1,7 @@
 /* Workouts app: screens, logging, timers. Talks to your Apps Script backend. */
 (function () {
   'use strict';
-  var VERSION = '1.6';
+  var VERSION = '1.7';
   var E = window.Engine, B = window.Bank, FIG = window.Figures;
   var app = document.getElementById('app');
 
@@ -578,7 +578,7 @@
     var start = new Date(A.startedAt || Date.now());
     var session = {
       id: 's-' + (A.startedAt || Date.now()), date: A.date, time: String(start.getHours()).padStart(2, '0') + ':' + String(start.getMinutes()).padStart(2, '0'),
-      location: f.loc, students: String(!!f.students), type: p.type, timeAvail: String(f.time), energy: String(f.energy || ''), soreness: String(f.soreness || ''), sleep: String(f.sleep || ''),
+      location: f.loc, students: String(f.loc === 'school' && !!f.students), type: p.type, timeAvail: String(f.time), energy: String(f.energy || ''), soreness: String(f.soreness || ''), sleep: String(f.sleep || ''),
       ate: String(!!f.ate), comment: f.comment || '', title: p.title, why: p.why || '', durationSec: String(Math.round((A.finishedAt - A.startedAt) / 1000)),
       status: A.endedEarly ? 'ended_early' : 'completed', feel: A.feel || '', feedback: (A.feedback || '').trim(),
       asPrescribed: String(!A.endedEarly && changes === 0 && !(A.feedback || '').trim()), changes: String(changes),

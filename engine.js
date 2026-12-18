@@ -135,7 +135,12 @@
     };
     gates.powerAllowed = powerOpen && !gates.ate && !gates.students && !hockeyToday && !hockeyAdj && !light && soreness < 4 && powerThisWeek < 2;
 
-    var ctx = { form: form, data: data, today: today, gates: gates, all: all, recentIds: recentIds, last: {}, block: Math.floor(diffDays(today, BLOCK_START) / 21) + 1 };
+    // How long his recent workouts actually took versus the time he chose.
+    var paced = (data.sessions || []).filter(function (x) { return x.status === 'completed' && +x.durationSec > 0 && +x.timeAvail > 0 && x.date >= addDays(today, -28); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 5);
+    var pace = { n: paced.length, ratio: 1 };
+    if (paced.length) pace.ratio = paced.reduce(function (a, x) { return a + (+x.durationSec / 60) / +x.timeAvail; }, 0) / paced.length;
+    var ctx = { pace: pace, form: form, data: data, today: today, gates: gates, all: all, recentIds: recentIds, last: {}, block: Math.floor(diffDays(today, BLOCK_START) / 21) + 1 };
     ctx.blockWeek = (diffDays(today, BLOCK_START) % 21 + 21) % 21 / 7 + 1 | 0;
     ctx.candidates = all.filter(function (ex) { return allowed(ex, ctx); });
     ctx.candidates.forEach(function (ex) { ctx.last[ex.id] = lastExposure(data, ex.id); });
@@ -177,7 +182,7 @@
           return (r.aReps || '?') + (r.aLoad ? ' @' + r.aLoad : '');
         }).join(', ');
       }).join('; ');
-      return '- ' + s.date + ' [' + (s.title || s.activity || s.type) + ', ' + (s.status) + (s.feel ? ', felt ' + s.feel : '') + (s.effort ? ', effort ' + s.effort + '/10' : '') + ']' +
+      return '- ' + s.date + ' [' + (s.title || s.activity || s.type) + ', ' + (s.status) + (+s.durationSec > 0 && +s.timeAvail > 0 ? ', took ' + Math.round(+s.durationSec / 60) + ' of ' + s.timeAvail + ' min chosen' : '') + (s.feel ? ', felt ' + s.feel : '') + (s.effort ? ', effort ' + s.effort + '/10' : '') + ']' +
         (ex ? ' ' + ex : (s.minutes ? ' ' + s.minutes + ' min' + (s.distance ? ', ' + s.distance + ' mi' : '') : '')) +
         (s.comment ? ' | pre-workout comment: "' + s.comment + '"' : '') + (s.feedback ? ' | feedback: "' + s.feedback + '"' : '');
     }).join('\n') || '- (no workouts logged in the last 14 days)';
@@ -209,8 +214,8 @@
       'VARIETY: he does not want workouts to feel repetitive. Outside the main lifts, prefer exercises marked "not done in 21+ days" or done least often; vary rep schemes, tempos (e.g. 3-second lowering, pauses) and station themes; and regularly bring in a new exercise (see NEW EXERCISES) so the program keeps evolving.',
       'LEG PRIORITY: if it has been 2+ days since a real leg day (2+ lower-body exercises), make this strength session a good leg day: at least two lower-body stations covering a squat pattern, a hinge, single-leg work, and hip/groin durability. Never a hard leg day the day before, day of, or day after hockey.',
       'Explosive, plyometric and lateral work: only exercises in the allowed list (it is already filtered by date and recovery stage). When allowed and it is a strength day, include ONE short power station of 2 exercises FIRST (5-8 min) at most 2x per week.',
-      'Ate in the last hour: no running, jumping, burpees, hard core, upside-down moves or hard intervals.',
-      'Students present: standing, compact, normal-looking movements only; no bench, no pull-up bar, no floor work, nothing that travels.',
+      g.ate ? 'He ATE in the last hour: no running, jumping, burpees, hard core, upside-down moves or hard intervals.' : 'He has not eaten recently; no food restrictions today.',
+      g.students ? 'Students ARE present: standing, compact, normal-looking movements only; no bench, no pull-up bar, no floor work, nothing that travels.' : (f.loc === 'school' ? 'No students present: the whole weight room is available, floor work is fine.' : f.loc === 'home' ? 'He is at home, not school; ignore anything about students. Floor work on the mat is fine.' : 'He is outside, not at school; ignore anything about students. Ground work on grass is fine.'),
       'Energy 1 of 4 means he is forcing the workout: short session, 4-5/10 effort, fewer rounds, lighter loads, no explosive or intervals; still a real workout. Soreness 4: avoid loading the sore area hard. Sleep 1: trim volume.',
       'Cardio: distinguish easy aerobic (5-6/10, conversational), moderate steady, intervals, recovery. Most cardio should be easy. No demanding HIIT the day before/after hockey or hard leg days. No sprinting before the power start date.',
       'Weekly framework (flexible, never stack missed sessions): Mon strength, Tue hockey (when scheduled), Wed recovery, Thu easy run or cardio, Fri strength or easy run, Sat home workout, Sun rest. About 2 strength + 2 easy cardio sessions per week.',
@@ -227,6 +232,8 @@
       'Location: ' + locText,
       'Workout type requested: ' + typeText,
       'Time available: ' + f.time + ' minutes (include warm-up inside the stations or keep it brief).',
+      ctx.pace.n >= 2 && ctx.pace.ratio < 0.9 ? 'PACE: his last ' + ctx.pace.n + ' workouts took only about ' + Math.round(ctx.pace.ratio * 100) + '% of the time he chose. He moves faster than standard timing: add an exercise or a round so this one truly fills ' + f.time + ' minutes.' :
+        ctx.pace.n >= 2 && ctx.pace.ratio > 1.15 ? 'PACE: his last ' + ctx.pace.n + ' workouts ran about ' + Math.round(ctx.pace.ratio * 100) + '% of the time he chose. Trim volume so this one fits ' + f.time + ' minutes.' : (ctx.pace.n >= 2 ? 'PACE: recent workouts fit the time he chose.' : null),
       'Readiness (1-4): energy ' + (f.energy || 'not given') + ', soreness ' + (f.soreness || 'not given') + ' (4 = very sore), sleep ' + (f.sleep || 'not given') + '.',
       'Ate in the last hour: ' + (g.ate ? 'YES' : 'no'),
       'Pre-workout comment: ' + (f.comment ? '"' + f.comment + '"' : '(none)'),
@@ -243,10 +250,10 @@
       ' "stations":[{"name":"Push & pull","rounds":3,"restBetweenRounds":30,"breakAfter":60,"note":"one short line: how to run the station",',
       '   "exercises":[{"id":"db_bench","reps":"10","seconds":null,"minutes":null,"load":30,"target":null}]}],',
       ' "newExercise":null}',
-      'NEW EXERCISES: you MAY use up to 2 exercises that are NOT in the allowed list when they clearly help his goals (variety, hockey, weak links). For those, set "id": null and add a "new" object to that exercise: {"name":"Cossack squat","pattern":"squat|hinge|single_leg|calf|groin|push_h|push_v|pull_h|pull_v|core|rot_core|power|lateral|cardio|mobility","equipment":"db|kb|cable|barbell|bw|band|mb|slam|trx|box|other","kind":"reps|time","unit":"each|single|total|bw|stack","floor":false,"explosive":false,"lateral":false,"impact":false,"muscles":"...","setup":["..."],"move":["...","...","..."],"watch":["...","..."],"cue":"..."}. It must use ONLY equipment available today (below), obey every restriction above (students, ate, explosive/lateral allowed or not, no glute bridges or hip thrusts), and must not be a near-copy of an allowed exercise. Prefer the allowed list; new ones are the spice, not the meal.',
+      'NEW EXERCISES: you MAY use up to 2 exercises that are NOT in the allowed list when they clearly help his goals (variety, hockey, weak links). For those, set "id": null and add a "new" object to that exercise: {"name":"Cossack squat","pattern":"squat|hinge|single_leg|calf|groin|push_h|push_v|pull_h|pull_v|core|rot_core|power|lateral|cardio|mobility","equipment":"db|kb|cable|barbell|bw|band|mb|slam|trx|box|other","kind":"reps|time","unit":"each|single|total|bw|stack","floor":false,"explosive":false,"lateral":false,"impact":false,"muscles":"...","setup":["..."],"move":["...","...","..."],"watch":["...","..."],"cue":"..."}. It must use ONLY equipment available today (below), obey every restriction above that applies today (including no glute bridges or hip thrusts), and must not be a near-copy of an allowed exercise. Prefer the allowed list; new ones are the spice, not the meal.',
       'Equipment today: ' + equipText(ctx) + '.'
     ];
-    return lines.join('\n');
+    return lines.filter(function (x) { return x !== null; }).join('\n');
   }
 
   // ---------- plan normalising / validation ----------
@@ -456,6 +463,8 @@
   function fillTime(plan, ctx, used, rand, t, easy) {
     var guard = 0;
     var goal = ctx.gates.light ? t * 0.7 : t - 4;
+    // He has consistently finished early (or late): plan to his real pace.
+    if (ctx.pace && ctx.pace.n >= 2 && (ctx.pace.ratio < 0.9 || ctx.pace.ratio > 1.15)) goal = Math.max(t * 0.75, Math.min(t * 1.35, goal / ctx.pace.ratio));
     while (estMinutes(plan) < goal && guard++ < 12) {
       var grew = false;
       var c = plan.stations.filter(cardioOnly)[0];
