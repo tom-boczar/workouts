@@ -1,7 +1,7 @@
 /* Workouts app: screens, logging, timers. Talks to your Apps Script backend. */
 (function () {
   'use strict';
-  var VERSION = '1.7';
+  var VERSION = '1.8';
   var E = window.Engine, B = window.Bank, FIG = window.Figures;
   var app = document.getElementById('app');
 
@@ -159,8 +159,8 @@
     } else document.body.style.overflow = '';
     tick();
   }
-  function openSheet(type, extra) { S.sheet = Object.assign({ type: type }, extra || {}); render(); var sh = document.querySelector('.sheet'); if (sh) sh.scrollTop = 0; }
-  function closeSheet() { S.sheet = null; render(); }
+  function openSheet(type, extra) { var y = window.scrollY; S.sheet = Object.assign({ type: type }, extra || {}); render(); window.scrollTo(0, y); var sh = document.querySelector('.sheet'); if (sh) sh.scrollTop = 0; }
+  function closeSheet() { var y = window.scrollY; S.sheet = null; render(); window.scrollTo(0, y); }
 
   // ---------------------------------------------------------------- setup
   function scrSetup() {
@@ -303,23 +303,31 @@
 
     station: function () {
       var A = S.active, p = A.plan, i = A.idx, st = p.stations[i], letter = 'ABC'[i];
-      var h = '<div class="between"><div class="col" style="gap:4px"><span class="eyebrow">Station ' + letter + ' of ' + p.stations.length + '</span><span class="muted" style="font-size:15px">Total <span id="clk-total">' + fmt((Date.now() - A.startedAt) / 1000) + '</span></span></div>' +
+      // Sticky header: station + total clocks stay on screen while you scroll the rounds.
+      var h = '<div class="stick"><div class="between" style="gap:12px"><div class="col" style="gap:3px;min-width:0"><span class="eyebrow">Station ' + letter + ' of ' + p.stations.length + '</span>' +
+        '<b class="stname">' + esc(st.name) + '</b><span class="muted" style="font-size:15px">Total <span id="clk-total" style="font-variant-numeric:tabular-nums">' + fmt((Date.now() - A.startedAt) / 1000) + '</span></span></div>' +
         '<div class="clock" role="timer" aria-label="Station time"><span class="tiny muted" style="font-weight:700;letter-spacing:1.2px">STATION</span><b id="clk-station">' + fmt((Date.now() - A.stationStart) / 1000) + '</b></div></div>';
-      h += '<div class="prog" aria-hidden="true" style="grid-template-columns:repeat(' + p.stations.length + ',minmax(0,1fr))">' + p.stations.map(function (_, k) { return '<span class="' + (k < i ? 'dn' : k === i ? 'on' : '') + '"></span>'; }).join('') + '</div>';
-      h += '<h1>' + esc(st.name) + '</h1>';
+      h += '<div class="prog" aria-hidden="true" style="grid-template-columns:repeat(' + p.stations.length + ',minmax(0,1fr))">' + p.stations.map(function (_, k) { return '<span class="' + (k < i ? 'dn' : k === i ? 'on' : '') + '"></span>'; }).join('') + '</div></div>';
       h += '<div class="callout"><span style="color:var(--gold);flex:none;margin-top:1px">' + ic('clock') + '</span><span>' + stationInstr(st) + '</span></div>';
+      // The exercises at a glance, each with a How-to pop-up.
+      h += '<div class="card col" style="gap:0;padding:6px 16px">';
       st.items.forEach(function (it, j) {
-        var ex = exById(it.id) || {}, key = i + '-' + j, open = !!S.ui.tips[key], hasTips = (ex.move || []).length > 0;
-        h += '<div class="card col" style="gap:8px' + (it.added ? ';border-color:var(--goldline)' : '') + '">';
-        if (hasTips) h += '<button class="between" style="background:none;border:none;padding:0;min-height:44px;text-align:left;color:var(--text)" aria-expanded="' + open + '" data-a="tips" data-k="' + key + '">' +
-          '<span style="font-size:20px;font-weight:700">' + esc(it.name) + '</span><span class="row small" style="gap:4px;color:var(--gold);font-weight:600;flex:none">' + (open ? 'Hide' : 'Tips') + ic('info', 18) + '</span></button>';
-        else h += '<div class="between" style="min-height:44px"><span style="font-size:20px;font-weight:700">' + esc(it.name) + '</span></div>';
-        if (open && hasTips) h += '<div class="tips">' + (ex.move || []).map(function (m) { return '<div class="row" style="align-items:flex-start;gap:8px"><b style="color:var(--gold)">•</b><span>' + esc(m) + '</span></div>'; }).join('') + (ex.cue ? '<b style="color:var(--gold)">Cue: ' + esc(ex.cue) + '</b>' : '') + '</div>';
-        if (it.added) h += '<div class="between"><span style="font-size:15px;font-weight:600;color:var(--gold2)">Added by you</span><button class="link" style="min-height:36px" data-a="removeAdded" data-j="' + j + '">Remove</button></div>';
-        else h += '<span style="font-size:15px;font-weight:600;color:var(--text2)">Planned: ' + esc(rx(it, st.rounds)) + '</span>';
-        h += logInputs(i, j, it, st);
-        h += '</div>';
+        var known = !!exById(it.id);
+        h += '<div class="exline"><div class="col" style="gap:2px;min-width:0;flex:1"><span style="font-size:18px;font-weight:700">' + esc(it.name) + '</span>' +
+          (it.added ? '<span class="small" style="color:var(--gold2);font-weight:600">Added by you · ' + it.sets + ' set' + (it.sets > 1 ? 's' : '') + '</span>' : '<span class="small muted">' + esc(rx(it, st.rounds)) + '</span>') + '</div>' +
+          (known ? '<button class="howto" data-a="guide" data-id="' + esc(it.id) + '" aria-label="How to do ' + esc(it.name) + '">' + ic('info', 18) + 'How to</button>' : '') +
+          (it.added ? '<button class="link" style="min-height:40px;flex:none" data-a="removeAdded" data-j="' + j + '">Remove</button>' : '') + '</div>';
       });
+      h += '</div>';
+      // Then the log, one section per round, every exercise listed inside it.
+      var maxR = 0; A.logs[i].forEach(function (L) { maxR = Math.max(maxR, L.length); });
+      var allCardio = st.items.every(function (x) { return x.kind === 'cardio' || x.kind === 'video'; });
+      for (var r = 0; r < maxR; r++) {
+        h += '<section class="round">';
+        if (!allCardio) h += '<div class="between"><h2 class="rhead">Round ' + (r + 1) + ' <span class="muted">of ' + maxR + '</span></h2>' + (r < maxR - 1 && st.restBetweenRounds ? '<span class="tiny muted">then ' + st.restBetweenRounds + ' s rest</span>' : '') + '</div>';
+        st.items.forEach(function (it, j) { if (A.logs[i][j].length > r) h += roundRow(i, j, r, it, st); });
+        h += '</section>';
+      }
       h += addExerciseForm(i);
       h += '<span class="small muted">Change only what you didn\'t hit as planned. Edited numbers turn gold.</span>';
       var last = i === p.stations.length - 1;
@@ -389,7 +397,8 @@
     var cardio = st.items.every(function (x) { return x.kind === 'cardio' || x.kind === 'video'; });
     if (cardio) return esc(st.items[0].target || 'Steady effort') + (st.items[0].id === 'hiit_video' ? ' <a href="https://www.youtube.com/results?search_query=' + encodeURIComponent(searchFrom(st.items[0].target)) + '" target="_blank" rel="noopener">Open YouTube</a>' : '');
     var same = sameDumbbell(st);
-    return st.rounds + ' rounds, back-to-back. Rest <strong style="color:var(--text)">' + st.restBetweenRounds + ' s</strong> between rounds.' + (same ? ' ' + same : '') + (st.note ? ' ' + esc(st.note) : '');
+    var note = (st.note || '').trim(); if (/^back[- ]to[- ]back\.?$/i.test(note)) note = '';
+    return st.rounds + ' rounds, back-to-back. Rest <strong style="color:var(--text)">' + st.restBetweenRounds + ' s</strong> between rounds.' + (same ? ' ' + same : '') + (note ? ' ' + esc(note) : '');
   }
   function searchFrom(t) { var m = /"([^"]+)"/.exec(t || ''); return m ? m[1] : 'low impact HIIT workout'; }
   function sameDumbbell(st) {
@@ -438,6 +447,23 @@
         inp(r, it.kind === 'time' ? 'secs' : 'reps', it.kind === 'time' ? 'seconds' : 'reps', it.kind === 'time' || /^\d+$/.test(it.reps || '') ? 'numeric' : 'text') + (showLoad ? inp(r, 'load', 'pounds') : '') + '</div>';
     }
     return h;
+  }
+  // One exercise inside one round: name (tap for the form guide) and that round's numbers.
+  function roundRow(i, j, r, it, st) {
+    var L = S.active.logs[i][j], known = !!exById(it.id);
+    function cell(field, label, mode) {
+      var v = L[r][field], ed = isEdited(i, j, r, field);
+      return '<label class="rcell"><span>' + label + '</span><input type="text" inputmode="' + (mode || 'decimal') + '" aria-label="' + esc(it.name + ' ' + label.toLowerCase() + ' round ' + (r + 1)) + '" value="' + esc(v) + '" class="' + (ed ? 'ed' : '') + '" data-log="' + i + '|' + j + '|' + r + '|' + field + '"></label>';
+    }
+    var name = known ? '<button class="rname" data-a="guide" data-id="' + esc(it.id) + '">' + esc(it.name) + ic('info', 16) + '</button>' : '<span class="rname">' + esc(it.name) + '</span>';
+    var cells = '';
+    if (it.kind === 'cardio') cells = cell('mins', 'Minutes') + cell('dist', 'Miles') + cell('setting', 'Level', 'text');
+    else if (it.kind === 'video') cells = cell('mins', 'Minutes');
+    else {
+      cells = it.kind === 'time' ? cell('secs', 'Seconds', 'numeric') : cell('reps', 'Reps', /^\d+$/.test(it.reps || '') ? 'numeric' : 'text');
+      if (it.unit !== 'bw') cells += cell('load', it.unit === 'each' ? 'Lb each' : it.unit === 'stack' ? 'Stack' : 'Lb');
+    }
+    return '<div class="rrow' + (it.added ? ' added' : '') + '">' + name + '<div class="rcells">' + cells + '</div></div>';
   }
   // ---------------------------------------------------------------- write in your own exercise mid-station
   function addExerciseForm(i) {
@@ -555,11 +581,11 @@
     var A = S.active; A.stationTimes[A.idx] = Math.round((Date.now() - A.stationStart) / 1000);
     if (A.idx >= A.plan.stations.length - 1) { A.completed = A.plan.stations.length; return toFinish(); }
     var st = A.plan.stations[A.idx];
-    A.phase = 'brk'; A.breakTotal = st.breakAfter || 60; A.breakEnd = Date.now() + A.breakTotal * 1000; A.chimed = false;
+    A.phase = 'brk'; A.breakTotal = st.breakAfter || 60; A.breakEnd = Date.now() + A.breakTotal * 1000; A.chimed = false; scheduleChime(A.breakTotal);
     saveActive(); S.screen = 'brk'; render(); window.scrollTo(0, 0);
   }
   function nextStation() {
-    var A = S.active; A.idx++; A.phase = 'station'; A.stationStart = Date.now();
+    cancelChime(); var A = S.active; A.idx++; A.phase = 'station'; A.stationStart = Date.now();
     saveActive(); S.screen = 'station'; S.ui.confirmEnd = false; S.ui.add = null; render(); window.scrollTo(0, 0);
   }
   function toFinish() {
@@ -607,36 +633,86 @@
   }
 
   // ---------------------------------------------------------------- timers, chime, wake lock
-  var audioCtx = null;
+  // Chime over music: the audio session stays 'ambient' (mixes with Spotify/Apple Music instead of fighting it),
+  // the audio engine is re-woken on every tap (iOS suspends it when music starts), and the break-end chime is
+  // scheduled ahead on the audio clock the moment the break starts, so it fires even if timers are throttled.
+  // A WAV <audio> clip is a backup, and the screen flashes gold at 0:00 either way.
+  var audioCtx = null, chimeBus = null, chimeEl = null, chimeUrl = null;
+  function setAmbient() { try { if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient'; } catch (e) { } }
+  function chimeWav() {
+    if (chimeUrl) return chimeUrl;
+    try {
+      var rate = 22050, dur = 1.0, n = Math.floor(rate * dur), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+      function str(o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
+      str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+      var notes = [[0, 880], [0.22, 1175], [0.44, 1568]];
+      for (var i = 0; i < n; i++) {
+        var t = i / rate, s = 0;
+        notes.forEach(function (q) { var dt = t - q[0]; if (dt >= 0 && dt < 0.4) s += Math.sin(2 * Math.PI * q[1] * dt) * Math.min(1, dt / 0.02) * Math.exp(-dt * 9); });
+        v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s * 0.8)) * 32767, true);
+      }
+      chimeUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    } catch (e) { }
+    return chimeUrl;
+  }
   function unlockAudio() {
     try {
-      if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+      setAmbient();
       if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      if (audioCtx && audioCtx.state !== 'running') audioCtx.resume();
       if (audioCtx) { var b = audioCtx.createBuffer(1, 1, 22050), s = audioCtx.createBufferSource(); s.buffer = b; s.connect(audioCtx.destination); s.start(0); }
+      // Prime the backup clip inside the tap (only where the page can ask iOS to mix with music).
+      if (navigator.audioSession && !chimeEl && chimeWav()) {
+        chimeEl = new Audio(chimeUrl); chimeEl.preload = 'auto'; chimeEl.volume = 0; chimeEl.setAttribute('playsinline', '');
+        var pr = chimeEl.play(); if (pr && pr.then) pr.then(function () { chimeEl.pause(); chimeEl.currentTime = 0; chimeEl.volume = 1; }).catch(function () { chimeEl.volume = 1; });
+      }
     } catch (e) { }
   }
+  // Every tap keeps the audio engine awake.
+  ['pointerdown', 'touchend'].forEach(function (ev) { document.addEventListener(ev, function () { unlockAudio(); }, { capture: true, passive: true }); });
+  function toneAt(when, gainNode) {
+    [880, 1175, 1568].forEach(function (fq, k) {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = fq; o.connect(g); g.connect(gainNode || audioCtx.destination);
+      var t = when + k * 0.22; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.start(t); o.stop(t + 0.4);
+    });
+  }
+  // Called when a break starts (inside the tap) or is extended: pre-schedules the chime on the audio clock.
+  function scheduleChime(secs) {
+    cancelChime();
+    try {
+      unlockAudio(); if (!audioCtx || audioCtx.state !== 'running' || secs <= 0) return;
+      chimeBus = audioCtx.createGain(); chimeBus.connect(audioCtx.destination);
+      chimeBus.when = audioCtx.currentTime + secs; chimeBus.wall = Date.now() + secs * 1000;
+      toneAt(chimeBus.when, chimeBus);
+    } catch (e) { chimeBus = null; }
+  }
+  function cancelChime() { try { if (chimeBus) { chimeBus.gain.value = 0; chimeBus.disconnect(); } } catch (e) { } chimeBus = null; }
+  function flashScreen() {
+    try {
+      var f = document.createElement('div'); f.className = 'flash'; document.body.appendChild(f);
+      setTimeout(function () { f.remove(); }, 1300);
+    } catch (e) { }
+  }
+  // Called at 0:00. If the pre-scheduled chime is playing now, only flash; otherwise play it directly.
   function chime() {
+    flashScreen();
     try {
+      if (chimeBus && audioCtx && audioCtx.state === 'running' && Math.abs(audioCtx.currentTime - chimeBus.when) < 1.5) { chimeBus = null; return; }
+      cancelChime();
       if (!audioCtx) unlockAudio();
-      if (!audioCtx) return;
-      if (audioCtx.state !== 'running') { audioCtx.resume().then(playTones).catch(playTones); return; }
-      playTones();
+      var played = false;
+      function web() { if (audioCtx && audioCtx.state === 'running') { toneAt(audioCtx.currentTime + 0.05); played = true; } }
+      if (audioCtx && audioCtx.state !== 'running') { var r = audioCtx.resume(); if (r && r.then) r.then(web).catch(function () { }); }
+      else web();
+      setTimeout(function () {
+        if (!played && chimeEl) { try { setAmbient(); chimeEl.currentTime = 0; chimeEl.volume = 1; chimeEl.play().catch(function () { }); } catch (e) { } }
+      }, 250);
     } catch (e) { }
   }
-  function playTones() {
-    try {
-      try { if (navigator.audioSession) navigator.audioSession.type = 'transient'; } catch (e) { }
-      var t0 = audioCtx.currentTime + 0.05;
-      [880, 1175, 1568].forEach(function (fq, k) {
-        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.type = 'sine'; o.frequency.value = fq; o.connect(g); g.connect(audioCtx.destination);
-        var t = t0 + k * 0.22; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-        o.start(t); o.stop(t + 0.4);
-      });
-      setTimeout(function () { try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { } }, 1500);
-    } catch (e) { }
-  }
+  function testChime() { cancelChime(); chimeBus = null; if (audioCtx && audioCtx.state === 'running') { toneAt(audioCtx.currentTime + 0.05); flashScreen(); } else chime(); }
   var wakeLock = null;
   function wake(on) {
     try {
@@ -925,6 +1001,7 @@
     h += '<section class="col"><h2>Connection</h2><span class="small muted" style="word-break:break-all">' + esc(S.cfg ? S.cfg.api : '') + '</span>' +
       '<button class="btn2" data-a="checkConn">Check connection and Gemini</button><div id="connres" class="small"></div>' +
       '<button class="btn2" data-a="sync">Refresh data from Google Sheet</button><button class="btn2" data-a="disconnect">Change address or passcode</button><div id="syncnote">' + syncNote() + '</div></section>';
+    h += '<section class="col"><h2>App updates</h2><button class="btn2" data-a="checkUpdate">' + ic('arrow') + 'Check for updates</button><span class="small muted">After you upload new files to GitHub, wait about 2 minutes for the green check, then tap this.</span></section>';
     h += '<span class="tiny muted" style="text-align:center">Workouts app ' + VERSION + '</span>';
     return h;
   }
@@ -946,7 +1023,7 @@
     cancelPlan: function () { S.active = null; saveActive(); S.screen = 'home'; render(); },
     rebuild: function () { startWorkout(); },
     go: go, doneStation: doneStation, nextStation: nextStation,
-    addBreak: function () { var A = S.active; A.breakEnd = Math.max(A.breakEnd, Date.now()) + 15000; A.breakTotal = Math.max(A.breakTotal, (A.breakEnd - Date.now()) / 1000); A.chimed = false; saveActive(); tick(); },
+    addBreak: function () { var A = S.active; A.breakEnd = Math.max(A.breakEnd, Date.now()) + 15000; A.breakTotal = Math.max(A.breakTotal, (A.breakEnd - Date.now()) / 1000); A.chimed = false; scheduleChime((A.breakEnd - Date.now()) / 1000); saveActive(); tick(); },
     skipBreak: function () { nextStation(); },
     askEnd: function () { S.ui.confirmEnd = true; render(); },
     keepGoing: function () { S.ui.confirmEnd = false; render(); },
@@ -1001,7 +1078,17 @@
         out.innerHTML = '<div class="warn">Apps Script: ' + esc(failReason(e, Date.now() - t0)) + '<br><span class="tiny">' + esc(String(e.message).slice(0, 200)) + '</span></div>';
       });
     },
-    testChime: function () { unlockAudio(); chime(); toast('Chime playing. No sound? Turn Silent Mode off and turn the volume up.'); },
+    checkUpdate: function () {
+      var path = location.pathname, cur = ((document.querySelector('script[src*="app.js"]') || {}).src || '').replace(/.*[?&]v=(\d+).*/, '$1');
+      toast('Checking…');
+      fetch(path + '?check=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
+        var m = /app\.js\?v=(\d+)/.exec(html), latest = m ? m[1] : '';
+        if (latest && latest === cur) { toast('You have the latest version (' + VERSION + ')'); return; }
+        toast('Updating…');
+        fetch(path, { cache: 'reload' }).catch(function () { }).then(function () { location.replace(path + '?u=' + Date.now()); });
+      }).catch(function () { toast('No connection. Try again in a moment.'); });
+    },
+    testChime: function () { unlockAudio(); testChime(); toast('Chime playing. It should play over your music too. No sound? Turn the volume up.'); },
     sync: function () { flush(); pull().then(function () { toast('Up to date'); }); },
     disconnect: function () { S.cfgDraft = S.cfg; drop('wo_cfg'); S.cfg = null; render(); }
   };

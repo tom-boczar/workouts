@@ -5,7 +5,7 @@
    k/f = front knee/foot, k2/f2 = back knee/foot.
    fv: 1 = front view (both limbs drawn bright). nf: 1 = no floor line. */
 (function () {
-  var FRONT = '#E8E8E6', BACK = '#7C818A', GOLD = '#F2B632', GREY = '#4A4E57', BLUE = '#60A5FA';
+  var FRONT = '#EDEDEA', BACK = '#7E838C', GOLD = '#F2B632', GREY = '#4A4E57', BLUE = '#60A5FA';
 
   function pt(p, k) {
     var v = p[k];
@@ -73,6 +73,37 @@
     return '';
   }
 
+  // Knees are solved from hip and foot so they always bend toward the body's front
+  // (forward when standing, up when lying on the back, down when on hands and knees).
+  var THIGH = 31, SHIN = 31;
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
+  function len(v) { return Math.sqrt(v[0] * v[0] + v[1] * v[1]); }
+  function kneeFor(A, C, front) {
+    var v = sub(C, A), d = len(v);
+    if (d < 1) return [A[0] + front[0] * THIGH, A[1] + front[1] * THIGH];
+    var u = [v[0] / d, v[1] / d];
+    if (d >= (THIGH + SHIN) * 0.93) return [A[0] + u[0] * d / 2, A[1] + u[1] * d / 2]; // nearly straight: draw it straight
+    var cosA = (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), a = Math.acos(Math.max(-1, Math.min(1, cosA)));
+    function rot(t) { return [u[0] * Math.cos(t) - u[1] * Math.sin(t), u[0] * Math.sin(t) + u[1] * Math.cos(t)]; }
+    var r1 = rot(a), r2 = rot(-a);
+    var k1 = [A[0] + r1[0] * THIGH, A[1] + r1[1] * THIGH], k2 = [A[0] + r2[0] * THIGH, A[1] + r2[1] * THIGH];
+    var mid = [(A[0] + C[0]) / 2, (A[1] + C[1]) / 2];
+    var d1 = (k1[0] - mid[0]) * front[0] + (k1[1] - mid[1]) * front[1], d2 = (k2[0] - mid[0]) * front[0] + (k2[1] - mid[1]) * front[1];
+    var k = d1 >= d2 ? k1 : k2;
+    return [Math.round(k[0] * 10) / 10, Math.round(k[1] * 10) / 10];
+  }
+  function solve(p0) {
+    if (p0.fv || p0.ik === false || !p0.n || !p0.f) return p0;
+    var p = {}, k; for (k in p0) p[k] = p0[k];
+    var t = sub(p.n, p.hp), tl = len(t) || 1;
+    var front = p.face ? p.face : [-t[1] / tl, t[0] / tl];
+    if (p.faceLeft) front = [-front[0], -front[1]];
+    if (!p.kLock) p.k = kneeFor(p.hp, p.f, front);
+    if (p0.f2 && !p.k2Lock) p.k2 = kneeFor(pt(p, 'hp2') || p.hp, p0.f2, front);
+    else if (!p0.f2) { p.k2 = p.k; }
+    return p;
+  }
+
   function figure(pose, props, label) {
     var p = pose || {}, out = [], props2 = props || [];
     var under = props2.filter(function (x) { return ['bench', 'box', 'bar', 'cable', 'path', 'text'].indexOf(x[0]) >= 0; });
@@ -81,20 +112,23 @@
     under.forEach(function (x) { out.push(prop(p, x)); });
     if (p.raw) { out.push(p.raw); }
     else if (p.hp) {
-      var backC = p.fv ? FRONT : BACK;
-      out.push(poly([pt(p, 'hp2') || p.hp, pt(p, 'k2'), pt(p, 'f2')], backC, 4.5));
-      out.push(poly([pt(p, 'sh2'), pt(p, 'e2'), pt(p, 'w2')], backC, 4));
-      out.push(line(p.n, p.hp, FRONT, 5.5));
-      if (p.sh && p.sh2 && p.fv) out.push(line(p.sh, p.sh2, FRONT, 5));
-      out.push(poly([p.hp, p.k, p.f], FRONT, 5));
-      if (p.toe) out.push(line(p.f, p.toe, FRONT, 4));
-      if (p.toe2) out.push(line(pt(p, 'f2'), p.toe2, backC, 4));
-      out.push(poly([pt(p, 'sh'), p.e, p.w], FRONT, 4.5));
-      if (p.h) out.push('<circle cx="' + p.h[0] + '" cy="' + p.h[1] + '" r="8.5" fill="' + FRONT + '"/>');
+      p = solve(p);
+      var backC = p.fv ? '#C9CBCF' : BACK;
+      // back limbs first, then torso, front leg, front arm, head
+      out.push(poly([pt(p, 'hp2') || p.hp, pt(p, 'k2'), pt(p, 'f2')], backC, 6));
+      if (p.toe2) out.push(line(pt(p, 'f2'), p.toe2, backC, 5));
+      out.push(poly([pt(p, 'sh2'), pt(p, 'e2'), pt(p, 'w2')], backC, 5));
+      out.push(line(p.n, p.hp, FRONT, 9));
+      if (p.sh && p.sh2 && p.fv) out.push(line(p.sh, p.sh2, FRONT, 7));
+      out.push(poly([p.hp, p.k, p.f], FRONT, 6.5));
+      if (p.toe) out.push(line(p.f, p.toe, FRONT, 5));
+      out.push(poly([pt(p, 'sh'), p.e, p.w], FRONT, 5.5));
+      if (p.w) out.push('<circle cx="' + p.w[0] + '" cy="' + p.w[1] + '" r="2.8" fill="' + FRONT + '"/>');
+      if (p.h) out.push('<circle cx="' + p.h[0] + '" cy="' + p.h[1] + '" r="9" fill="' + FRONT + '"/>');
     }
     over.forEach(function (x) { out.push(prop(p, x)); });
     return '<svg viewBox="0 -16 150 146" width="150" height="146" role="img" aria-label="' + (label || 'Exercise position') + '" fill="none" stroke-linecap="round" stroke-linejoin="round">' + out.join('') + '</svg>';
   }
 
-  window.Figures = { figure: figure };
+  window.Figures = { figure: figure, solve: solve };
 })();
